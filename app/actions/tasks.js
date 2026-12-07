@@ -6,8 +6,52 @@ import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
 import { getVisibleTask } from '@/lib/tasks';
 import { STATUS_LABEL } from '@/lib/util';
 
-const STATUSES = ['todo', 'in_progress', 'done'];
-const PRIORITIES = ['low', 'medium', 'high'];
+const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
+const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+const COLORS = ['neutral', 'primary', 'info', 'warning', 'destructive'];
+const DONE_SQL = `completed_at = case when status = 'done' then coalesce(completed_at, now()) else null end`;
+const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); return b.startsWith('/tasks') ? b : fallback; };
+
+async function notifyStatus(me, t, status) {
+  const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);
+  await notify(others, { title: `${t.title} — ${STATUS_LABEL[status]}`, body: `${me.full_name} עדכן את הסטטוס`, link: `/tasks/${t.id}`, email: false });
+}
+
+// שינוי סטטוס מהיר (עיגול השלמה ברשימה / העברה בקנבן)
+export async function setStatusAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  const status = fd.get('status') === 'toggle' ? (t.status === 'done' ? 'in_progress' : 'done') : fd.get('status');
+  if (STATUSES.includes(status) && status !== t.status) {
+    await q(`update tasks set status = $1, updated_at = now() where id = $2`, [status, id]);
+    await q(`update tasks set ${DONE_SQL} where id = $1`, [id]);
+    await audit(me.id, 'update', 'task', id, { status: t.status }, { status });
+    await notifyStatus(me, t, status);
+  }
+  revalidatePath('/', 'layout');
+  back(backTo(fd, `/tasks/${id}`));
+}
+
+// צ'קליסט: הוספה / סימון / מחיקה של פריט
+export async function checklistAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('task_id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  let items = Array.isArray(t.checklist) ? t.checklist : [];
+  const op = fd.get('op');
+  const iid = String(fd.get('item') || '');
+  if (op === 'add') {
+    const text = str(fd, 'text', 300);
+    if (text && items.length < 100) items = [...items, { id: crypto.randomUUID(), text, done: false }];
+  } else if (op === 'toggle') items = items.map((i) => (i.id === iid ? { ...i, done: !i.done } : i));
+  else if (op === 'remove') items = items.filter((i) => i.id !== iid);
+  await q(`update tasks set checklist = $1::jsonb, updated_at = now() where id = $2`, [JSON.stringify(items), id]);
+  revalidatePath('/tasks', 'layout');
+  back(backTo(fd, `/tasks/${id}`));
+}
 const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 
 export async function createTaskAction(fd) {
@@ -33,7 +77,7 @@ export async function createTaskAction(fd) {
     await notify([assignee], { title: `משימה חדשה: ${title}`, body: `הוקצתה לך ע״י ${me.full_name}`, link: `/tasks/${t.id}` });
   }
   revalidatePath('/', 'layout');
-  back(`/tasks/${t.id}`, { msg: 'המשימה נוצרה' });
+  back(backTo(fd, `/tasks/${t.id}`), { msg: 'המשימה נוצרה' });
 }
 
 export async function updateTaskAction(fd) {
@@ -66,14 +110,12 @@ export async function updateTaskAction(fd) {
   } else {
     await q(`update tasks set status=$1, updated_at=now() where id=$2`, [status, id]);
   }
+  await q(`update tasks set ${DONE_SQL} where id = $1`, [id]);
   await audit(me.id, 'update', 'task', id, before, next);
   if (canEditAll && next.assignee_id && next.assignee_id !== t.assignee_id && next.assignee_id !== me.id) {
     await notify([next.assignee_id], { title: `משימה הוקצתה לך: ${next.title}`, body: `ע״י ${me.full_name}`, link: `/tasks/${id}` });
   }
-  if (status !== t.status) {
-    const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);
-    await notify(others, { title: `${t.title} — ${STATUS_LABEL[status]}`, body: `${me.full_name} עדכן את הסטטוס`, link: `/tasks/${id}`, email: false });
-  }
+  if (status !== t.status) await notifyStatus(me, t, status);
   revalidatePath('/', 'layout');
   back(`/tasks/${id}`, { msg: 'נשמר' });
 }
@@ -153,15 +195,17 @@ export async function deleteAttachmentAction(fd) {
 export async function createTopicAction(fd) {
   const me = await requireAdmin();
   const name = str(fd, 'name', 80);
-  if (!name) back('/tasks', { err: 'חסר שם נושא' });
+  if (!name) back('/tasks', { err: 'חסר שם רשימה' });
+  const color = COLORS.includes(fd.get('color')) ? fd.get('color') : 'neutral';
+  let t;
   try {
-    const t = await one(`insert into topics (name, sort) values ($1, (select coalesce(max(sort),0)+1 from topics)) returning id`, [name]);
-    await audit(me.id, 'create', 'topic', t.id, null, { name });
+    t = await one(`insert into topics (name, color, sort) values ($1, $2, (select coalesce(max(sort),0)+1 from topics)) returning id`, [name, color]);
+    await audit(me.id, 'create', 'topic', t.id, null, { name, color });
   } catch {
-    back('/tasks', { err: 'נושא בשם הזה כבר קיים' });
+    back('/tasks', { err: 'רשימה בשם הזה כבר קיימת' });
   }
   revalidatePath('/tasks');
-  back('/tasks', { msg: 'הנושא נוסף' });
+  back(`/tasks?list=${t.id}`, { msg: 'הרשימה נוספה' });
 }
 
 export async function deleteTopicAction(fd) {
@@ -170,5 +214,5 @@ export async function deleteTopicAction(fd) {
   const t = await one(`delete from topics where id = $1 returning name`, [id]);
   if (t) await audit(me.id, 'delete', 'topic', id, { name: t.name }, null);
   revalidatePath('/tasks');
-  back('/tasks', { msg: 'הנושא נמחק (המשימות שלו עברו ל"ללא נושא")' });
+  back('/tasks', { msg: 'הרשימה נמחקה (המשימות שלה עברו ל"ללא רשימה")' });
 }

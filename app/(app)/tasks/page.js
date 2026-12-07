@@ -2,58 +2,122 @@ import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { taskScope } from '@/lib/tasks';
-import { fmtPlainDate, isoDate, todayIso, STATUS_LABEL, PRIORITY_LABEL, initials } from '@/lib/util';
-import { createTaskAction, createTopicAction, deleteTopicAction } from '@/app/actions/tasks';
+import { fmtPlainDate, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
+import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction } from '@/app/actions/tasks';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import AutoSelect from '@/components/AutoSelect';
 
-const statusChip = { todo: '', in_progress: 'chip-info', done: 'chip-success' };
-const prioChip = { low: '', medium: 'chip-warning', high: 'chip-danger' };
+const STATUS_FILTERS = [['active', 'פעילות'], ['all', 'הכל'], ...Object.entries(STATUS_LABEL)];
+
+function addDays(iso, n) {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
 
 export default async function TasksPage({ searchParams }) {
   const sp = await searchParams;
   const me = await requireUser();
   const isAdmin = me.role === 'admin';
-  const view = ['open', 'done', 'all'].includes(sp.view) ? sp.view : 'open';
-  const who = isAdmin && sp.who ? Number(sp.who) : null;
+  const f = {
+    list: sp.list || '',
+    status: STATUS_FILTERS.some(([k]) => k === sp.status) ? sp.status : 'active',
+    view: sp.view === 'kanban' ? 'kanban' : 'list',
+    q: (sp.q || '').trim(),
+    who: isAdmin && sp.who ? String(Number(sp.who) || '') : '',
+    late: sp.late === '1', week: sp.week === '1', high: sp.high === '1',
+  };
+  const qs = (o) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...f, ...o })) {
+      if (v === true) p.set(k, '1');
+      else if (v && !(k === 'status' && v === 'active') && !(k === 'view' && v === 'list')) p.set(k, v);
+    }
+    const s = p.toString();
+    return s ? `/tasks?${s}` : '/tasks';
+  };
+  const here = qs({});
+
   const params = [me.id];
   let where = taskScope(me);
-  if (view === 'open') where += ` and t.status <> 'done'`;
-  if (view === 'done') where += ` and t.status = 'done'`;
-  if (who) { params.push(who); where += ` and t.assignee_id = $${params.length}`; }
-  const tasks = await q(
-    `select t.*, tp.name as topic_name, tp.sort as topic_sort, a.full_name as assignee_name,
-       (select count(*)::int from task_comments c where c.task_id = t.id) as comments,
-       (select count(*)::int from task_attachments f where f.task_id = t.id) as files
-     from tasks t left join topics tp on tp.id = t.topic_id left join users a on a.id = t.assignee_id
-     where ${where}
-     order by tp.sort nulls last, tp.name, (t.status = 'done'), t.due_date nulls last, t.id desc limit 500`,
-    params
-  );
-  const topics = await q(`select id, name from topics order by sort, name`);
-  const users = isAdmin ? await q(`select id, full_name from users where active order by full_name`) : [];
-  const groups = new Map();
-  for (const t of tasks) {
-    const k = t.topic_name || 'ללא נושא';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(t);
-  }
+  if (f.who) { params.push(Number(f.who)); where += ` and t.assignee_id = $${params.length}`; }
+  const [all, topics, users] = await Promise.all([
+    q(
+      `select t.id, t.title, t.status, t.priority, t.due_date, t.topic_id, t.checklist, a.full_name as assignee_name,
+         (select count(*)::int from task_comments c where c.task_id = t.id) as comments,
+         (select count(*)::int from task_attachments x where x.task_id = t.id) as files
+       from tasks t left join users a on a.id = t.assignee_id
+       where ${where}
+       order by (t.status = 'done'), t.due_date nulls last, t.id desc limit 1000`,
+      params
+    ),
+    q(`select id, name, color from topics order by sort, name`),
+    isAdmin ? q(`select id, full_name from users where active order by full_name`) : [],
+  ]);
+
   const today = todayIso();
-  const qs = (o) => { const p = new URLSearchParams({ view, ...(who ? { who } : {}), ...o }); return `/tasks?${p}`; };
+  const weekEnd = addDays(today, 6);
+  const due = (t) => (t.due_date ? isoDate(t.due_date) : null);
+  const isLate = (t) => due(t) && due(t) < today && t.status !== 'done';
+  const inList = (t) => !f.list || (f.list === 'none' ? !t.topic_id : String(t.topic_id) === f.list);
+  const listBase = all.filter(inList);
+  const lateCount = listBase.filter(isLate).length;
+  const tasks = listBase.filter((t) => {
+    if (f.view === 'list' || f.status !== 'active') {
+      if (f.status === 'active' && t.status === 'done') return false;
+      if (!['active', 'all'].includes(f.status) && t.status !== f.status) return false;
+    }
+    if (f.q && !t.title.toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.late && !isLate(t)) return false;
+    if (f.week && !(due(t) && due(t) >= today && due(t) <= weekEnd)) return false;
+    if (f.high && !['high', 'urgent'].includes(t.priority)) return false;
+    return true;
+  });
+  const openIn = (pred) => all.filter((t) => t.status !== 'done' && pred(t)).length;
+  const topicById = Object.fromEntries(topics.map((t) => [t.id, t]));
+  const current = f.list === 'none' ? { name: 'ללא רשימה' } : topicById[f.list];
+
+  const Meta = ({ t }) => {
+    const cl = Array.isArray(t.checklist) ? t.checklist : [];
+    const d = due(t);
+    return (
+      <span className="row sub" style={{ gap: 8, fontSize: 12.5, marginTop: 2, flexWrap: 'wrap' }}>
+        {t.assignee_name && <span className="row" style={{ gap: 4 }}><span className="avatar" style={{ width: 18, height: 18, fontSize: 9 }}>{initials(t.assignee_name)}</span>{t.assignee_name}</span>}
+        {!f.list && t.topic_id && topicById[t.topic_id] && <span className="row" style={{ gap: 4 }}><span className={`dot dot-${topicById[t.topic_id].color}`} />{topicById[t.topic_id].name}</span>}
+        {cl.length > 0 && <span className="row" style={{ gap: 2 }}><Icon name="checklist" size={12} />{cl.filter((i) => i.done).length}/{cl.length}</span>}
+        {t.comments > 0 && <span>{t.comments} תגובות</span>}
+        {t.files > 0 && <span className="row" style={{ gap: 2 }}><Icon name="clip" size={12} />{t.files}</span>}
+        {d && <span className={isLate(t) ? 'chip chip-danger' : ''}>{isLate(t) ? 'באיחור · ' : ''}{fmtPlainDate(d)}</span>}
+      </span>
+    );
+  };
+  const DoneCircle = ({ t }) => (
+    <form action={setStatusAction}>
+      <input type="hidden" name="id" value={t.id} /><input type="hidden" name="status" value="toggle" /><input type="hidden" name="back" value={here} />
+      <button className={`circle ${t.status === 'done' ? 'done' : ''}`} title={t.status === 'done' ? 'סמן כלא הושלמה' : 'סמן כהושלמה'} aria-label={t.status === 'done' ? 'סמן כלא הושלמה' : 'סמן כהושלמה'}>
+        {t.status === 'done' && <Icon name="check" size={12} />}
+      </button>
+    </form>
+  );
 
   return (
     <>
       <Flash sp={sp} />
       <div className="page-head">
-        <div><h1>משימות</h1><div className="sub">{isAdmin ? 'כל המשימות בארגון, לפי נושאים' : 'המשימות שלך, לפי נושאים'}</div></div>
+        <div>
+          <h1>{current ? current.name : 'משימות'}</h1>
+          <div className="sub">{isAdmin ? 'כל המשימות בארגון' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
+        </div>
         <details className="inline" style={{ position: 'relative' }}>
           <summary className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</summary>
           <form action={createTaskAction} className="card" style={{ marginTop: 8, width: 'min(520px, 92vw)', position: 'absolute', insetInlineEnd: 0, top: '100%', zIndex: 15 }}>
+            <input type="hidden" name="back" value={here} />
             <div className="form-grid">
               <div className="field full"><label>כותרת</label><input className="input" name="title" required /></div>
-              <div className="field"><label>נושא</label>
-                <select className="input" name="topic_id" defaultValue=""><option value="">ללא נושא</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+              <div className="field"><label>רשימה</label>
+                <select className="input" name="topic_id" defaultValue={topicById[f.list] ? f.list : ''}><option value="">ללא רשימה</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
               {isAdmin && <div className="field"><label>אחראי</label>
                 <select className="input" name="assignee_id" defaultValue=""><option value="">ללא</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>}
               <div className="field"><label>תאריך יעד</label><input className="input" type="date" name="due_date" /></div>
@@ -66,67 +130,107 @@ export default async function TasksPage({ searchParams }) {
         </details>
       </div>
 
-      <div className="spread" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
-        <div className="row" style={{ gap: 6 }}>
-          {[['open', 'פתוחות'], ['done', 'הושלמו'], ['all', 'הכל']].map(([k, l]) => (
-            <Link key={k} href={qs({ view: k })} className={`chip ${view === k ? 'chip-primary' : ''}`} style={{ padding: '4px 12px' }}>{l}</Link>
+      <div className="tasks-layout">
+        <nav className="card list-nav" aria-label="רשימות משימות">
+          <Link href={qs({ list: '' })} className={!f.list ? 'on' : ''}><Icon name="tasks" size={15} />כל המשימות<span className="n">{openIn(() => true)}</span></Link>
+          <h4>רשימות</h4>
+          {topics.map((t) => (
+            <Link key={t.id} href={qs({ list: String(t.id) })} className={f.list === String(t.id) ? 'on' : ''}>
+              <span className={`dot dot-${t.color}`} />{t.name}<span className="n">{openIn((x) => x.topic_id === t.id)}</span>
+            </Link>
           ))}
-        </div>
-        {isAdmin && (
-          <form className="row" style={{ gap: 6 }}>
-            <input type="hidden" name="view" value={view} />
-            <select className="input" name="who" defaultValue={who || ''} style={{ width: 160 }}><option value="">כל העובדים</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select>
+          <Link href={qs({ list: 'none' })} className={f.list === 'none' ? 'on' : ''}><span className="dot" style={{ opacity: 0.4 }} />ללא רשימה<span className="n">{openIn((x) => !x.topic_id)}</span></Link>
+          {isAdmin && (
+            <details style={{ marginTop: 8 }}>
+              <summary className="sub" style={{ cursor: 'pointer', padding: '4px 10px', fontSize: 13 }}>+ רשימה חדשה</summary>
+              <form action={createTopicAction} className="stack" style={{ padding: '6px 4px', gap: 6 }}>
+                <input className="input" name="name" placeholder="שם הרשימה" required />
+                <select className="input" name="color" defaultValue="neutral">{Object.entries(LIST_COLORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                <Submit className="btn btn-sm">הוספה</Submit>
+              </form>
+            </details>
+          )}
+          {isAdmin && topicById[f.list] && (
+            <form action={deleteTopicAction} style={{ padding: '6px 10px' }}>
+              <input type="hidden" name="id" value={f.list} />
+              <Submit className="btn btn-sm btn-danger" confirm={`למחוק את הרשימה "${current.name}"? המשימות יעברו ל"ללא רשימה"`}><Icon name="trash" size={13} />מחיקת הרשימה</Submit>
+            </form>
+          )}
+        </nav>
+
+        <div style={{ minWidth: 0 }}>
+          <form className="row" style={{ gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+            {f.list && <input type="hidden" name="list" value={f.list} />}
+            {f.view === 'kanban' && <input type="hidden" name="view" value="kanban" />}
+            {['late', 'week', 'high'].map((k) => f[k] && <input key={k} type="hidden" name={k} value="1" />)}
+            <input className="input" name="q" defaultValue={f.q} placeholder="חיפוש משימה..." style={{ flex: 1, minWidth: 160 }} />
+            <select className="input" name="status" defaultValue={f.status} style={{ width: 130 }}>{STATUS_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            {isAdmin && <select className="input" name="who" defaultValue={f.who} style={{ width: 150 }}><option value="">כל העובדים</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select>}
             <button className="btn btn-sm">סינון</button>
           </form>
-        )}
-      </div>
-
-      {tasks.length === 0 && <div className="card empty">אין משימות להצגה</div>}
-      {[...groups.entries()].map(([topic, list]) => (
-        <div className="card" key={topic}>
-          <div className="card-title"><h2>{topic} <span className="chip">{list.length}</span></h2></div>
-          {list.map((t) => {
-            const d = t.due_date ? isoDate(t.due_date) : null;
-            const late = d && d < today && t.status !== 'done';
-            return (
-              <Link key={t.id} href={`/tasks/${t.id}`} className="list-row">
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none', color: t.status === 'done' ? 'var(--muted-fg)' : undefined }}>{t.title}</span>
-                  <span className="row sub" style={{ gap: 8, fontSize: 12.5, marginTop: 2 }}>
-                    {t.assignee_name && <span className="row" style={{ gap: 4 }}><span className="avatar" style={{ width: 18, height: 18, fontSize: 9 }}>{initials(t.assignee_name)}</span>{t.assignee_name}</span>}
-                    {t.comments > 0 && <span>{t.comments} תגובות</span>}
-                    {t.files > 0 && <span className="row" style={{ gap: 2 }}><Icon name="clip" size={12} />{t.files}</span>}
-                  </span>
-                </span>
-                <span className="row" style={{ gap: 6, flexShrink: 0 }}>
-                  {t.priority === 'high' && <span className={`chip ${prioChip.high}`}>{PRIORITY_LABEL.high}</span>}
-                  {d && <span className={`chip ${late ? 'chip-danger' : ''}`}>{late ? 'באיחור · ' : ''}{fmtPlainDate(d)}</span>}
-                  <span className={`chip ${statusChip[t.status]}`}>{STATUS_LABEL[t.status]}</span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      ))}
-
-      {isAdmin && (
-        <div className="card">
-          <div className="card-title"><h2>ניהול נושאים</h2></div>
-          <div className="row" style={{ marginBottom: 12 }}>
-            {topics.map((t) => (
-              <form key={t.id} action={deleteTopicAction} className="chip" style={{ paddingInlineEnd: 4 }}>
-                {t.name}<input type="hidden" name="id" value={t.id} />
-                <Submit className="icon-btn" confirm={`למחוק את הנושא "${t.name}"?`} title="מחיקת נושא"><Icon name="x" size={13} /></Submit>
-              </form>
-            ))}
-            {topics.length === 0 && <span className="sub">עוד אין נושאים</span>}
+          <div className="spread" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <div className="row" style={{ gap: 6 }}>
+              <Link href={qs({ late: !f.late })} className={`chip ${f.late ? 'chip-danger' : ''}`}>באיחור · {lateCount}</Link>
+              <Link href={qs({ week: !f.week })} className={`chip ${f.week ? 'chip-primary' : ''}`}>השבוע</Link>
+              <Link href={qs({ high: !f.high })} className={`chip ${f.high ? 'chip-primary' : ''}`}>עדיפות גבוהה</Link>
+              {(f.q || f.status !== 'active' || f.who || f.late || f.week || f.high) && <Link href={qs({ q: '', status: 'active', who: '', late: false, week: false, high: false })} className="sub" style={{ fontSize: 13 }}>ניקוי</Link>}
+            </div>
+            <div className="row" style={{ gap: 4 }}>
+              <Link href={qs({ view: 'list' })} className={`chip ${f.view === 'list' ? 'chip-primary' : ''}`}>רשימה</Link>
+              <Link href={qs({ view: 'kanban' })} className={`chip ${f.view === 'kanban' ? 'chip-primary' : ''}`}>קנבן</Link>
+            </div>
           </div>
-          <form action={createTopicAction} className="row">
-            <input className="input" name="name" placeholder="שם נושא חדש" required style={{ maxWidth: 260 }} />
-            <Submit className="btn">הוספה</Submit>
-          </form>
+
+          {f.view === 'list' ? (
+            tasks.length === 0 ? <div className="card empty">אין משימות להצגה</div> : (
+              <div className="card">
+                {tasks.map((t) => (
+                  <div key={t.id} className="task-row">
+                    <DoneCircle t={t} />
+                    <Link href={`/tasks/${t.id}`}>
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none', color: t.status === 'done' ? 'var(--muted-fg)' : undefined }}>{t.title}</span>
+                        <Meta t={t} />
+                      </span>
+                      <span className="row" style={{ gap: 6, flexShrink: 0 }}>
+                        {['high', 'urgent'].includes(t.priority) && <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>}
+                        <span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>
+                      </span>
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="kanban">
+              {Object.entries(STATUS_LABEL).map(([s, label]) => {
+                const col = tasks.filter((t) => t.status === s);
+                return (
+                  <div key={s} className={`kcol ${s}`}>
+                    <div className="spread"><b style={{ fontSize: 14 }}>{label}</b><span className="chip">{col.length}</span></div>
+                    {col.map((t) => (
+                      <div key={t.id} className="kcard" style={{ opacity: s === 'done' ? 0.65 : 1 }}>
+                        <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+                          <DoneCircle t={t} />
+                          <Link href={`/tasks/${t.id}`} style={{ flex: 1, minWidth: 0, fontWeight: 500, fontSize: 14, textDecoration: s === 'done' ? 'line-through' : 'none' }}>{t.title}</Link>
+                        </div>
+                        <Meta t={t} />
+                        <div className="spread" style={{ marginTop: 8 }}>
+                          <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>
+                          <form action={setStatusAction}>
+                            <input type="hidden" name="id" value={t.id} /><input type="hidden" name="back" value={here} />
+                            <AutoSelect name="status" defaultValue={s} aria-label="העברה לסטטוס">{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</AutoSelect>
+                          </form>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </>
   );
 }

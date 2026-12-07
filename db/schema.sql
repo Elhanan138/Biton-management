@@ -90,8 +90,8 @@ create table if not exists tasks (
   topic_id int references topics(id) on delete set null,
   assignee_id int references users(id) on delete set null,
   due_date date,
-  status text not null default 'todo' check (status in ('todo','in_progress','done')),
-  priority text not null default 'medium' check (priority in ('low','medium','high')),
+  status text not null default 'not_started' check (status in ('not_started','in_progress','stuck','done')),
+  priority text not null default 'medium' check (priority in ('low','medium','high','urgent')),
   created_by int references users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -181,3 +181,14 @@ create table if not exists notifications (
   created_at timestamptz not null default now()
 );
 create index if not exists notif_user on notifications(user_id, created_at desc);
+
+-- שדרוג משימות: 4 סטטוסים, עדיפות דחופה, צ'קליסט, צבע רשימה (בטוח להרצה חוזרת)
+alter table topics add column if not exists color text not null default 'neutral';
+alter table tasks add column if not exists checklist jsonb not null default '[]';
+alter table tasks add column if not exists completed_at timestamptz;
+alter table tasks drop constraint if exists tasks_status_check;
+update tasks set status = 'not_started' where status = 'todo';
+alter table tasks alter column status set default 'not_started';
+alter table tasks add constraint tasks_status_check check (status in ('not_started','in_progress','stuck','done'));
+alter table tasks drop constraint if exists tasks_priority_check;
+alter table tasks add constraint tasks_priority_check check (priority in ('low','medium','high','urgent'));

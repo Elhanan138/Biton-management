@@ -3,8 +3,8 @@ import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { getVisibleTask } from '@/lib/tasks';
-import { fmtDateTime, isoDate, fileSize, initials, STATUS_LABEL, PRIORITY_LABEL } from '@/lib/util';
-import { updateTaskAction, deleteTaskAction, addCommentAction, deleteCommentAction, uploadAttachmentAction, deleteAttachmentAction } from '@/app/actions/tasks';
+import { fmtDateTime, isoDate, fileSize, initials, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL } from '@/lib/util';
+import { updateTaskAction, deleteTaskAction, addCommentAction, deleteCommentAction, uploadAttachmentAction, deleteAttachmentAction, checklistAction } from '@/app/actions/tasks';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
@@ -31,6 +31,8 @@ export default async function TaskPage({ params, searchParams }) {
     q(`select id, name from topics order by sort, name`),
     q(`select id, full_name from users where active order by full_name`),
   ]);
+  const checklist = Array.isArray(t.checklist) ? t.checklist : [];
+  const doneCount = checklist.filter((i) => i.done).length;
   const names = users.map((u) => u.full_name).sort((a, b) => b.length - a.length);
   const mentionUsers = users.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: u.full_name, initials: initials(u.full_name) }));
 
@@ -39,9 +41,9 @@ export default async function TaskPage({ params, searchParams }) {
       <Flash sp={sp} />
       <div className="page-head">
         <div>
-          <Link href="/tasks" className="sub row" style={{ gap: 4 }}><Icon name="arrowR" size={14} />משימות{t.topic_name ? ` · ${t.topic_name}` : ''}</Link>
+          <Link href={t.topic_id ? `/tasks?list=${t.topic_id}` : '/tasks'} className="sub row" style={{ gap: 4 }}><Icon name="arrowR" size={14} />משימות{t.topic_name ? ` · ${t.topic_name}` : ''}</Link>
           <h1 style={{ marginTop: 4 }}>{t.title}</h1>
-          <div className="sub">נוצרה ע״י {t.creator_name || '—'} · {fmtDateTime(t.created_at)}</div>
+          <div className="sub row" style={{ gap: 8 }}><span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>נוצרה ע״י {t.creator_name || '—'} · {fmtDateTime(t.created_at)}{t.completed_at && ` · הושלמה ${fmtDateTime(t.completed_at)}`}</div>
         </div>
         {canEditAll && (
           <form action={deleteTaskAction}><input type="hidden" name="id" value={t.id} />
@@ -61,8 +63,8 @@ export default async function TaskPage({ params, searchParams }) {
                 <>
                   <div className="field"><label>עדיפות</label>
                     <select className="input" name="priority" defaultValue={t.priority}>{Object.entries(PRIORITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-                  <div className="field"><label>נושא</label>
-                    <select className="input" name="topic_id" defaultValue={t.topic_id || ''}><option value="">ללא נושא</option>{topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+                  <div className="field"><label>רשימה</label>
+                    <select className="input" name="topic_id" defaultValue={t.topic_id || ''}><option value="">ללא רשימה</option>{topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
                   {isAdmin ? (
                     <div className="field"><label>אחראי</label>
                       <select className="input" name="assignee_id" defaultValue={t.assignee_id || ''}><option value="">ללא</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>
@@ -81,6 +83,25 @@ export default async function TaskPage({ params, searchParams }) {
             </div>
             <div style={{ marginTop: 12 }}><Submit>שמירה</Submit></div>
           </form>
+
+          <div className="card">
+            <div className="card-title"><h3>צ׳קליסט</h3>{checklist.length > 0 && <span className="chip">{doneCount}/{checklist.length}</span>}</div>
+            {checklist.length > 0 && <div className="progress" style={{ marginBottom: 8 }}><span style={{ width: `${Math.round((doneCount / checklist.length) * 100)}%` }} /></div>}
+            {checklist.map((i) => (
+              <div key={i.id} className="task-row" style={{ padding: '6px 0' }}>
+                <form action={checklistAction}><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="op" value="toggle" /><input type="hidden" name="item" value={i.id} />
+                  <button className={`circle ${i.done ? 'done' : ''}`} aria-label={i.done ? 'בטל סימון' : 'סמן כבוצע'}>{i.done && <Icon name="check" size={12} />}</button></form>
+                <span style={{ flex: 1, textDecoration: i.done ? 'line-through' : 'none', color: i.done ? 'var(--muted-fg)' : undefined }}>{i.text}</span>
+                <form action={checklistAction}><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="op" value="remove" /><input type="hidden" name="item" value={i.id} />
+                  <Submit className="icon-btn" title="מחיקת פריט"><Icon name="x" size={14} /></Submit></form>
+              </div>
+            ))}
+            <form action={checklistAction} className="row" style={{ marginTop: 8 }}>
+              <input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="op" value="add" />
+              <input className="input" name="text" placeholder="פריט חדש..." required style={{ flex: 1 }} />
+              <Submit className="btn btn-sm"><Icon name="plus" size={14} />הוספה</Submit>
+            </form>
+          </div>
 
           <div className="card">
             <div className="card-title"><h3>קבצים מצורפים</h3></div>

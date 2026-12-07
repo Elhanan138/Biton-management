@@ -10,7 +10,7 @@ const ACTIONS = {
   upload: 'העלאה', download: 'הורדה', reset_password: 'איפוס סיסמה', change_password: 'שינוי סיסמה', check: 'סימון', uncheck: 'ביטול סימון', reset: 'איפוס',
 };
 const ENTITIES = {
-  shift: 'משמרת', correction_request: 'בקשת תיקון', user: 'עובד', task: 'משימה', topic: 'נושא', document: 'מסמך', payslip: 'תלוש',
+  shift: 'משמרת', correction_request: 'בקשת תיקון', user: 'עובד', task: 'משימה', topic: 'רשימה', document: 'מסמך', payslip: 'תלוש',
   event: 'אירוע', onboarding: 'קליטה', onboarding_item: 'פריט קליטה', theme: 'ערכת נושא', settings: 'הגדרות',
 };
 const KEY = { clock_in: 'כניסה', clock_out: 'יציאה', note: 'הערה', status: 'סטטוס', title: 'כותרת', assignee_id: 'אחראי', due_date: 'יעד', hourly_rate: 'תעריף', daily_hours: 'תקן יומי', role: 'הרשאה', active: 'פעיל' };
