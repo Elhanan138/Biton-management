@@ -93,7 +93,7 @@ export async function togglePinAction(fd) {
   await q(`update events set pinned = not pinned where id = $1`, [id]);
   await audit(me.id, 'pin', 'event', id, null, null);
   revalidatePath('/', 'layout');
-  goBack(fd, '/admin/events');
+  goBack(fd, '/admin/events', { msg: 'ההצמדה עודכנה' });
 }
 
 export async function deleteEventAction(fd) {
@@ -114,7 +114,7 @@ export async function toggleOnboardingAction(fd) {
   else await q(`insert into onboarding_progress (user_id, item_id) select $1, id from onboarding_items where id = $2 and active on conflict do nothing`, [me.id, item]);
   await audit(me.id, exists ? 'uncheck' : 'check', 'onboarding', item);
   revalidatePath('/', 'layout');
-  goBack(fd, '/');
+  goBack(fd, '/', { msg: exists ? 'הסימון בוטל' : 'סומן כבוצע ✓' });
 }
 
 export async function saveOnboardingItemAction(fd) {
@@ -148,5 +148,5 @@ export async function markAllReadAction() {
   const me = await requireUser();
   await q(`update notifications set read_at = now() where user_id = $1 and read_at is null`, [me.id]);
   revalidatePath('/', 'layout');
-  back('/notifications');
+  back('/notifications', { msg: 'כל ההתראות סומנו כנקראו' });
 }

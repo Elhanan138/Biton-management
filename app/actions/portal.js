@@ -29,5 +29,5 @@ export async function savePortalLayoutAction(fd) {
   L.order = L.order.filter((id) => valid.has(id));
   await q(`update users set portal_layout = $1::jsonb where id = $2`, [JSON.stringify(L), me.id]);
   revalidatePath('/');
-  back('/?edit=1');
+  back('/?edit=1', { msg: 'הפריסה נשמרה' });
 }

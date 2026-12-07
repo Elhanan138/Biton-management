@@ -221,10 +221,32 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .file-in:focus-within .btn { box-shadow: 0 0 0 3px var(--primary-muted); }
 .settings-head { margin-bottom: 16px; }
 .settings-head h1 { margin: 0 0 10px; }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tabs a { padding: 8px 14px; font-size: 14px; color: var(--muted-fg); border-bottom: 2px solid transparent; white-space: nowrap; margin-bottom: -1px; }
+.tabs { display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 4px; border-radius: 10px; background: var(--muted); max-width: 100%; overflow-x: auto; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 7px; font-size: 13.5px; font-weight: 500; color: var(--muted-fg); white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
 .tabs a:hover { color: var(--foreground); }
-.tabs a.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.tabs a.on { background: var(--card); color: var(--foreground); box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .06); }
+
+/* טוסטים (בסגנון sonner) */
+.toaster { position: fixed; bottom: 20px; left: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 40px)); pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); font-size: 14px; animation: toast-in .25s cubic-bezier(.21,1.02,.73,1); }
+.toast-ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.toast-ok .toast-ic { background: var(--success-muted); color: var(--success); }
+.toast-err .toast-ic { background: var(--destructive-muted); color: var(--destructive); }
+.toast-err { border-color: var(--destructive-muted); }
+.toast-x { background: none; border: 0; color: var(--muted-fg); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* דונאט */
+.donut { position: relative; flex-shrink: 0; }
+.donut-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.donut-c b { font-size: 17px; font-weight: 600; }
+.donut-c span { font-size: 10.5px; color: var(--muted-fg); }
+.donut-box { display: flex; align-items: center; gap: 16px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.donut-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; flex: 1; }
+.donut-legend li { display: flex; align-items: center; gap: 6px; }
+.donut-legend li b { margin-inline-start: auto; font-weight: 600; }
+.donut-legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.widget .clock-card { border: 0; box-shadow: none; padding: 0 0 12px; margin: 0; background: none; }
 
 /* פורטל */
 .portal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
@@ -245,3 +267,11 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .cust-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .cust-row:last-of-type { border-bottom: none; }
 @media (max-width: 860px) { .portal-grid { grid-template-columns: 1fr; } }
+
+/* פופאובר בכותרת חלונית משימה */
+.hd-pop { position: relative; }
+.hd-pop > summary { list-style: none; cursor: pointer; }
+.hd-pop > summary::-webkit-details-marker { display: none; }
+.hd-pop[open] > summary { background: var(--muted); color: var(--primary); }
+.hd-pop-body { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: min(360px, 86vw); padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .14); }
+.icon-btn.busy { opacity: .5; pointer-events: none; }

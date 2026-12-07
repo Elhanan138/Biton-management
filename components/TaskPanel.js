@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import FileInput from './FileInput';
+import QuickUpload from './QuickUpload';
 import { DateField, DateTimeField } from './DateTime';
 import { q } from '@/lib/db';
 import { getVisibleTask, subordinateIds } from '@/lib/tasks';
@@ -60,6 +60,35 @@ export default async function TaskPanel({ me, id, self, close }) {
           <span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>
           <span className="sub" style={{ fontSize: 12 }}>שמירה אוטומטית</span>
           <span style={{ marginInlineStart: 'auto' }} className="row">
+            <QuickUpload action={uploadAttachmentAction} hidden={{ task_id: t.id, back: self }} />
+            <details className="hd-pop">
+              <summary className="icon-btn" title="יצירת תזכורת / התראה" aria-label="יצירת תזכורת"><Icon name="bell" size={16} /></summary>
+              <div className="hd-pop-body"><b style={{ fontSize: 14 }}>תזכורת חדשה</b>
+              <form action={addReminderAction} className="stack" style={{ gap: 8, marginTop: 6 }}>
+                <input type="hidden" name="task_id" value={t.id} /><H />
+                <div className="row" style={{ gap: 4 }}>
+                  {[['בעוד שעה', 1], ['מחר ב-9:00', 'tomorrow'], ['ביום היעד', 'due']].filter(([, k]) => k !== 'due' || t.due_date).map(([l, k]) => {
+                    const d = new Date();
+                    if (k === 1) d.setTime(d.getTime() + 3600000);
+                    const v = k === 1 ? toLocalInput(d) : k === 'tomorrow' ? toLocalInput(new Date(d.getTime() + 86400000)).slice(0, 11) + '09:00' : isoDate(t.due_date) + 'T09:00';
+                    return <button key={l} className="chip" name="remind_at" value={v} formNoValidate>{l}</button>;
+                  })}
+                </div>
+                <DateTimeField name="remind_at" />
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  {(isAdmin || canEditAll) && <select className="input" name="user_id" defaultValue={me.id} style={{ flex: 1 }} aria-label="למי להזכיר">
+                    {users.map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? 'לי' : u.full_name}</option>)}</select>}
+                  <input className="input" name="note" placeholder="הערה (לא חובה)" style={{ flex: 1.4 }} />
+                </div>
+                <div className="spread">
+                  <label className="check"><input type="checkbox" name="email" defaultChecked />גם במייל</label>
+                  <span className="row" style={{ gap: 4 }}>
+                    <NotifyPreview label="תצוגה מקדימה: תזכורת" title={`⏰ תזכורת: ${t.title}`} body="{note}" link={`/tasks/${t.id}`} recipients="{user_id}" />
+                    <Submit className="btn btn-sm">קביעת תזכורת</Submit>
+                  </span>
+                </div>
+              </form></div>
+            </details>
             {canEditAll && <form action={deleteTaskAction}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="back" value={close} />
               <Submit className="icon-btn" confirm="למחוק את המשימה?" title="מחיקת משימה"><Icon name="trash" size={16} /></Submit></form>}
             <Link href={close} scroll={false} className="icon-btn" aria-label="סגירה"><Icon name="x" size={18} /></Link>
@@ -114,6 +143,7 @@ export default async function TaskPanel({ me, id, self, close }) {
 
         <section className="sheet-sec">
           <h3><Icon name="clip" size={15} /> קבצים מצורפים</h3>
+          {files.length === 0 && <div className="sub" style={{ fontSize: 13 }}>אין קבצים · הוספה דרך <Icon name="clip" size={12} /> למעלה</div>}
           {files.map((f) => (
             <div key={f.id} className="check-item">
               <a href={`/api/files/task/${f.id}`} className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}><Icon name="file" size={15} />{f.name}<span className="sub">· {fileSize(f.size)}</span></a>
@@ -121,15 +151,11 @@ export default async function TaskPanel({ me, id, self, close }) {
                 <Submit className="icon-btn" confirm="למחוק את הקובץ?" title="מחיקה"><Icon name="trash" size={14} /></Submit></form>}
             </div>
           ))}
-          <form action={uploadAttachmentAction} className="row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
-            <input type="hidden" name="task_id" value={t.id} /><H />
-            <FileInput required />
-            <Submit className="btn btn-sm"><Icon name="upload" size={14} />העלאה</Submit>
-          </form>
         </section>
 
         <section className="sheet-sec">
           <h3><Icon name="bell" size={15} /> תזכורות</h3>
+          {reminders.length === 0 && <div className="sub" style={{ fontSize: 13 }}>אין תזכורות · יצירה דרך <Icon name="bell" size={12} /> למעלה</div>}
           {reminders.map((r) => (
             <div key={r.id} className="check-item" style={{ opacity: r.sent_at ? 0.55 : 1 }}>
               <Icon name="clock" size={14} />
@@ -138,33 +164,6 @@ export default async function TaskPanel({ me, id, self, close }) {
                 <Submit className="icon-btn" title="מחיקת תזכורת"><Icon name="x" size={13} /></Submit></form>
             </div>
           ))}
-          <details className="rem-add">
-            <summary className="sub" style={{ cursor: 'pointer', fontSize: 13.5, padding: '4px 0' }}>+ תזכורת חדשה</summary>
-            <form action={addReminderAction} className="stack" style={{ gap: 8, marginTop: 6 }}>
-              <input type="hidden" name="task_id" value={t.id} /><H />
-              <div className="row" style={{ gap: 4 }}>
-                {[['בעוד שעה', 1], ['מחר ב-9:00', 'tomorrow'], ['ביום היעד', 'due']].filter(([, k]) => k !== 'due' || t.due_date).map(([l, k]) => {
-                  const d = new Date();
-                  if (k === 1) d.setTime(d.getTime() + 3600000);
-                  const v = k === 1 ? toLocalInput(d) : k === 'tomorrow' ? toLocalInput(new Date(d.getTime() + 86400000)).slice(0, 11) + '09:00' : isoDate(t.due_date) + 'T09:00';
-                  return <button key={l} className="chip" name="remind_at" value={v} formNoValidate>{l}</button>;
-                })}
-              </div>
-              <DateTimeField name="remind_at" />
-              <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                {(isAdmin || canEditAll) && <select className="input" name="user_id" defaultValue={me.id} style={{ flex: 1 }} aria-label="למי להזכיר">
-                  {users.map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? 'לי' : u.full_name}</option>)}</select>}
-                <input className="input" name="note" placeholder="הערה (לא חובה)" style={{ flex: 1.4 }} />
-              </div>
-              <div className="spread">
-                <label className="check"><input type="checkbox" name="email" defaultChecked />גם במייל</label>
-                <span className="row" style={{ gap: 4 }}>
-                  <NotifyPreview label="תצוגה מקדימה: תזכורת" title={`⏰ תזכורת: ${t.title}`} body="{note}" link={`/tasks/${t.id}`} recipients="{user_id}" />
-                  <Submit className="btn btn-sm">קביעת תזכורת</Submit>
-                </span>
-              </div>
-            </form>
-          </details>
         </section>
 
         <section className="sheet-sec">

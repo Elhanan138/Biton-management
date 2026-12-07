@@ -3,9 +3,8 @@ import { requireUser } from '@/lib/auth';
 import { q, one } from '@/lib/db';
 import { getSettings } from '@/lib/server';
 import { getOpenShift, monthShifts, summarize } from '@/lib/attendance';
-import { upcoming, whenLabel } from '@/lib/people';
 import { resolveLayout } from '@/lib/portal';
-import { currentMonth, todayIso, fmtLong, fmtHours, fmtDue, fmtPlainDate, fmtRelative, fmtTime, hoursBetween, isoDate, initials, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP } from '@/lib/util';
+import { currentMonth, todayIso, fmtLong, fmtHours, fmtDue, fmtPlainDate, fmtRelative, hoursBetween, isoDate, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP } from '@/lib/util';
 import { setStatusAction, createTaskAction } from '@/app/actions/tasks';
 import { toggleOnboardingAction } from '@/app/actions/org';
 import { savePortalLayoutAction } from '@/app/actions/portal';
@@ -14,6 +13,7 @@ import TaskPanel from '@/components/TaskPanel';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Donut from '@/components/Donut';
 
 // דף הפורטל — ווידג'טים בהתאמה אישית (בהשראת "דף הבית" של Blossom PM)
 export default async function Portal({ searchParams }) {
@@ -30,42 +30,32 @@ export default async function Portal({ searchParams }) {
   const self = `/${mt !== 'today' ? `?mt=${mt}` : ''}`;
   const withTask = (id) => `/?${new URLSearchParams({ ...(mt !== 'today' ? { mt } : {}), task: id })}`;
 
-  const [open, shifts, myTasks, events, updates, onbItems, docs, counts, reminders] = await Promise.all([
+  const [open, shifts, myTasks, updates, onbItems, docs, doneCnt] = await Promise.all([
     getOpenShift(me.id),
     monthShifts(me.id, currentMonth()),
     q(`select t.id, t.title, t.status, t.priority, t.due_date, t.checklist, tp.name as topic, tp.color
        from tasks t left join topics tp on tp.id = t.topic_id
        where t.status <> 'done' and (t.assignee_id = $1 or (t.assignee_id is null and t.created_by = $1))
        order by t.due_date nulls last, case t.priority when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end, t.id desc limit 200`, [me.id]),
-    upcoming(30),
     q(`select id, title, event_date, description, pinned from events where kind = 'update' order by pinned desc, event_date desc, id desc limit 20`),
     q(`select i.id, i.title, p.done_at from onboarding_items i left join onboarding_progress p on p.item_id = i.id and p.user_id = $1 where i.active order by i.sort, i.id`, [me.id]),
     q(`select id, title, category, mime, created_at from documents order by created_at desc limit 20`),
-    one(`select (select count(*)::int from notifications where user_id = $1 and read_at is null) as unread,
-       (select count(*)::int from correction_requests where status = 'pending' and ($2 or user_id = $1)) as pending,
-       (select count(*)::int from tasks where status <> 'done' and assignee_id is null) as unassigned`, [me.id, isAdmin]),
-    q(`select r.remind_at, t.id, t.title from task_reminders r join tasks t on t.id = r.task_id
-       where r.user_id = $1 and r.sent_at is null and r.remind_at < (($2::date + 1)::timestamp at time zone 'Asia/Jerusalem') order by r.remind_at limit 10`, [me.id, today]),
+    one(`select count(*)::int as n from tasks where status = 'done' and (assignee_id = $1 or (assignee_id is null and created_by = $1))`, [me.id]),
   ]);
-  const live = isAdmin ? await q(`select s.clock_in, u.full_name, u.country from shifts s join users u on u.id = s.user_id where s.clock_out is null order by s.clock_in`) : [];
   const sum = summarize(shifts, me, s);
+  const [yy, mm] = currentMonth().split('-').map(Number);
+  const wd = (me.work_days || [0, 1, 2, 3, 4]).map(Number);
+  let workDays = 0;
+  for (let d = 1; d <= new Date(Date.UTC(yy, mm, 0)).getUTCDate(); d++) if (wd.includes(new Date(Date.UTC(yy, mm - 1, d)).getUTCDay())) workDays++;
+  const required = workDays * Number(me.daily_hours || 0);
+  const doneHours = sum.total.hours;
+  const hPct = required ? Math.min(100, Math.round((doneHours / required) * 100)) : 0;
+  const tDone = doneCnt.n, tOpen = myTasks.length, tPct = tDone + tOpen ? Math.round((tDone / (tDone + tOpen)) * 100) : 0;
   const todayClosed = shifts.filter((x) => x.day === today && x.clock_out).reduce((a, x) => a + hoursBetween(x.clock_in, x.clock_out), 0);
   const due = (t) => (t.due_date ? isoDate(t.due_date) : null);
   const late = myTasks.filter((t) => due(t) && due(t) < today);
-  const stuck = myTasks.filter((t) => t.status === 'stuck');
   const tabTasks = myTasks.filter((t) => mt === 'all' || (due(t) && due(t) <= (mt === 'today' ? today : weekEnd)));
   const onbDone = onbItems.filter((i) => i.done_at).length;
-  const longShift = open && hoursBetween(open.clock_in, new Date()) > 12;
-
-  const attention = [
-    ...late.slice(0, 5).map((t) => ({ icon: 'clock', tone: 'danger', text: `באיחור: ${t.title}`, sub: fmtDue(t.due_date), href: withTask(t.id) })),
-    ...stuck.slice(0, 3).map((t) => ({ icon: 'tasks', tone: 'danger', text: `תקועה: ${t.title}`, href: withTask(t.id) })),
-    ...reminders.map((r) => ({ icon: 'bell', tone: 'warning', text: `תזכורת: ${r.title}`, sub: fmtTime(r.remind_at), href: withTask(r.id) })),
-    ...(longShift ? [{ icon: 'clock', tone: 'warning', text: 'המשמרת פתוחה יותר מ-12 שעות — שכחת לצאת?', href: '/attendance' }] : []),
-    ...(counts.pending ? [{ icon: 'inbox', tone: 'warning', text: isAdmin ? `${counts.pending} בקשות תיקון ממתינות לאישור` : `${counts.pending} בקשות תיקון שלך ממתינות`, href: '/requests' }] : []),
-    ...(isAdmin && counts.unassigned ? [{ icon: 'user', tone: '', text: `${counts.unassigned} משימות פתוחות בלי אחראי`, href: '/tasks' }] : []),
-    ...(onbItems.length && onbDone < onbItems.length ? [{ icon: 'checklist', tone: '', text: `קליטה לארגון: ${onbDone}/${onbItems.length} הושלמו`, href: '/' }] : []),
-  ];
 
   const Shell = ({ w, icon, href, link = 'הכל', extra, children }) => (
     <section className={`card widget ${w.span === 'full' ? 'w-full' : ''}`}>
@@ -81,8 +71,6 @@ export default async function Portal({ searchParams }) {
         <Link href="/attendance" className="kpi"><div className="l">שעות החודש</div><div className="v">{fmtHours(sum.total.hours)}</div></Link>
         <Link href="/tasks" className="kpi"><div className="l">משימות פתוחות</div><div className="v">{myTasks.length}</div></Link>
         <Link href="/tasks?late=1" className="kpi"><div className="l">באיחור</div><div className="v" style={{ color: late.length ? 'var(--destructive)' : undefined }}>{late.length}</div></Link>
-        <Link href="/notifications" className="kpi"><div className="l">התראות חדשות</div><div className="v">{counts.unread}</div></Link>
-        {isAdmin && <Link href="/admin/live" className="kpi"><div className="l">במשמרת עכשיו</div><div className="v">{live.length}</div></Link>}
       </div>
     ),
     updates: (w) => (
@@ -102,10 +90,18 @@ export default async function Portal({ searchParams }) {
     ),
     my_tasks: (w) => (
       <Shell key={w.id} w={w} icon="tasks" href="/tasks" extra={<span className="chip">{myTasks.length}</span>}>
-        <div className="row" style={{ gap: 4, marginBottom: 6 }}>
-          {[['today', `היום${late.length ? ' + באיחור' : ''}`], ['week', 'השבוע'], ['all', 'כל הפתוחות']].map(([k, l]) => (
-            <Link key={k} href={k === 'today' ? '/' : `/?mt=${k}`} scroll={false} className={`chip ${mt === k ? 'chip-primary' : ''}`}>{l}</Link>))}
+        <div className="donut-box">
+          <Donut parts={[{ value: tDone, color: 'var(--primary)' }, { value: tOpen, color: 'hsl(200 70% 50%)' }]} center={`${tPct}%`} label="הושלמו" />
+          <ul className="donut-legend">
+            <li><span className="dot" style={{ background: 'var(--primary)' }} />הושלמו<b>{tDone}</b></li>
+            <li><span className="dot" style={{ background: 'hsl(200 70% 50%)' }} />פתוחות<b>{tOpen}</b></li>
+            {late.length > 0 && <li><span className="dot" style={{ background: 'var(--destructive)' }} />באיחור<b>{late.length}</b></li>}
+          </ul>
         </div>
+        <nav className="tabs" style={{ marginBottom: 8 }} aria-label="סינון משימות">
+          {[['today', `היום${late.length ? ' + באיחור' : ''}`], ['week', 'השבוע'], ['all', 'כל הפתוחות']].map(([k, l]) => (
+            <Link key={k} href={k === 'today' ? '/' : `/?mt=${k}`} scroll={false} className={mt === k ? 'on' : ''}>{l}</Link>))}
+        </nav>
         {tabTasks.length === 0 ? <Empty>{mt === 'today' ? 'אין משימות להיום 🎉' : 'אין משימות'}</Empty> : tabTasks.slice(0, w.limit).map((t) => {
           const cl = Array.isArray(t.checklist) ? t.checklist : [];
           const isLate = due(t) && due(t) < today;
@@ -138,30 +134,17 @@ export default async function Portal({ searchParams }) {
         </form>
       </Shell>
     ),
-    clock: (w) => <div key={w.id} className={`widget ${w.span === 'full' ? 'w-full' : ''}`}><ClockCard open={open} todayClosedHours={todayClosed} /></div>,
-    attention: (w) => (
-      <Shell key={w.id} w={w} icon="inbox" extra={attention.length > 0 && <span className="chip chip-danger">{attention.length}</span>}>
-        {attention.length === 0 ? <Empty>הכל מטופל ✓</Empty> : attention.slice(0, w.limit).map((a, i) => (
-          <Link key={i} href={a.href} scroll={false} className="list-row">
-            <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}><span className={`att-ic ${a.tone}`}><Icon name={a.icon} size={14} /></span><span>{a.text}</span></span>
-            {a.sub && <span className="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{a.sub}</span>}
-          </Link>
-        ))}
-      </Shell>
-    ),
-    events: (w) => (
-      <Shell key={w.id} w={w} icon="cake" href={isAdmin ? '/admin/events' : null} link="ניהול">
-        {events.length === 0 ? <Empty>אין אירועים ב-30 הימים הקרובים</Empty> : events.slice(0, w.limit).map((e, i) => (
-          <div key={i} className="list-row" style={{ alignItems: 'flex-start' }}>
-            <span className="row" style={{ gap: 8, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-              <span className="avatar" style={{ borderRadius: 8, width: 28, height: 28 }}>{e.kind === 'birthday' ? (e.diff === 0 ? '🎂' : initials(e.title)) : <Icon name="calendar" size={14} />}</span>
-              <span><span style={{ fontWeight: 500 }}>{e.kind === 'birthday' ? `יום הולדת ל${e.title}` : e.title}</span>
-                <div className="sub" style={{ fontSize: 12 }}>{fmtPlainDate(e.date)}</div>
-                {e.description && <div style={{ fontSize: 13 }}>{e.description}</div>}</span>
-            </span>
-            <span className={`chip ${e.diff === 0 ? 'chip-primary' : ''}`}>{whenLabel(e.diff)}</span>
-          </div>
-        ))}
+    clock: (w) => (
+      <Shell key={w.id} w={w} icon="clock" href="/attendance" link="הנוכחות שלי">
+        <ClockCard open={open} todayClosedHours={todayClosed} />
+        <div className="donut-box">
+          <Donut parts={[{ value: Math.min(doneHours, required || doneHours), color: 'var(--primary)' }, { value: Math.max(0, required - doneHours), color: 'transparent' }]} center={`${hPct}%`} label="מהתקן" />
+          <ul className="donut-legend">
+            <li><span className="dot" style={{ background: 'var(--primary)' }} />בוצעו החודש<b>{fmtHours(doneHours)}</b></li>
+            <li><span className="dot" style={{ background: 'var(--muted)' }} />נותרו<b>{fmtHours(Math.max(0, required - doneHours))}</b></li>
+            <li className="sub">תקן חודשי: {fmtHours(required)} · {workDays} ימי עבודה</li>
+          </ul>
+        </div>
       </Shell>
     ),
     onboarding: (w) => onbItems.length === 0 ? null : (
@@ -176,13 +159,6 @@ export default async function Portal({ searchParams }) {
         ))}
       </Shell>
     ),
-    live: (w) => (
-      <Shell key={w.id} w={w} icon="live" href="/admin/live" extra={<span className="chip chip-primary">{live.length}</span>}>
-        {live.length === 0 ? <Empty>אף אחד לא במשמרת</Empty> : live.slice(0, w.limit).map((l, i) => (
-          <div key={i} className="list-row"><span className="row" style={{ gap: 8 }}><span className="avatar">{initials(l.full_name)}</span>{l.full_name}{l.country && <span className="sub">· {l.country}</span>}</span><span className="sub">מ-{fmtTime(l.clock_in)}</span></div>
-        ))}
-      </Shell>
-    ),
     docs: (w) => (
       <Shell key={w.id} w={w} icon="folder" href="/documents">
         {docs.length === 0 ? <Empty>אין מסמכים</Empty> : docs.slice(0, w.limit).map((d) => (
@@ -191,15 +167,6 @@ export default async function Portal({ searchParams }) {
             <span className="sub" style={{ fontSize: 12 }}>{fmtRelative(d.created_at)}</span>
           </a>
         ))}
-      </Shell>
-    ),
-    quick: (w) => (
-      <Shell key={w.id} w={w} icon="more">
-        <div className="quick">
-          {[['/tasks', 'tasks', 'משימות'], ['/attendance', 'clock', 'הנוכחות שלי'], ['/requests', 'inbox', 'בקשת תיקון שעות'], ['/payslips', 'wallet', 'תלושי שכר'], ['/documents', 'folder', 'מסמכים ונהלים'], ['/profile', 'user', 'הפרופיל שלי'],
-            ...(isAdmin ? [['/admin/users/new', 'plus', 'עובד חדש'], ['/admin/events', 'bell', 'פרסום עדכון'], ['/admin/reports', 'chart', 'דוחות'], ['/admin/team', 'users', 'הצוות שלי']] : [])].map(([h, ic, l]) => (
-            <Link key={h} href={h} className="quick-tile"><Icon name={ic} size={18} />{l}</Link>))}
-        </div>
       </Shell>
     ),
   };

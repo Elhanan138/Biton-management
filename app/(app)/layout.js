@@ -24,7 +24,7 @@ export default async function AppLayout({ children }) {
       items: [
         { href: '/', label: 'פורטל', icon: 'home' },
         { href: '/attendance', label: 'הנוכחות שלי', icon: 'clock' },
-        { href: '/requests', label: isAdmin ? 'בקשות תיקון' : 'הבקשות שלי', icon: 'inbox', count: isAdmin ? counts.pending : 0 },
+        ...(isAdmin ? [] : [{ href: '/requests', label: 'הבקשות שלי', icon: 'inbox' }]),
         { href: '/tasks', label: 'משימות', icon: 'tasks' },
       ],
     },
@@ -40,7 +40,7 @@ export default async function AppLayout({ children }) {
     groups.push({
       title: 'ניהול',
       items: [
-        { href: '/admin/live', label: 'מי במשמרת עכשיו', icon: 'live', count: 0 },
+        { href: '/requests', label: 'בקשות תיקון', icon: 'inbox', count: counts.pending },
         { href: '/admin/reports', label: 'דוחות שעות ושכר', icon: 'chart' },
         { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
         { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },

@@ -31,7 +31,7 @@ export async function setStatusAction(fd) {
     await notifyStatus(me, t, status);
   }
   revalidatePath('/', 'layout');
-  back(backTo(fd, `/tasks?task=${id}`));
+  back(backTo(fd, `/tasks?task=${id}`), { msg: status === 'done' ? 'המשימה הושלמה ✓' : `הסטטוס עודכן: ${STATUS_LABEL[status] || ''}` });
 }
 
 // צ'קליסט: הוספה / סימון / מחיקה של פריט
@@ -50,7 +50,7 @@ export async function checklistAction(fd) {
   else if (op === 'remove') items = items.filter((i) => i.id !== iid);
   await q(`update tasks set checklist = $1::jsonb, updated_at = now() where id = $2`, [JSON.stringify(items), id]);
   revalidatePath('/tasks', 'layout');
-  back(backTo(fd, `/tasks?task=${id}`));
+  back(backTo(fd, `/tasks?task=${id}`), { msg: 'הצ׳קליסט עודכן' });
 }
 const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 
@@ -123,7 +123,7 @@ export async function updateTaskAction(fd) {
   }
   if (status !== t.status) await notifyStatus(me, t, status);
   revalidatePath('/', 'layout');
-  back(backTo(fd, `/tasks?task=${id}`));
+  back(backTo(fd, `/tasks?task=${id}`), { msg: 'השינויים נשמרו' });
 }
 
 export async function deleteTaskAction(fd) {
@@ -158,7 +158,7 @@ export async function addCommentAction(fd) {
   await notify(others, { title: `תגובה חדשה: ${t.title}`, body: `${me.full_name}: ${body}`, link: `/tasks/${id}`, email: false });
   await audit(me.id, 'comment', 'task', id, null, { mentioned });
   revalidatePath(`/tasks/${id}`);
-  back(backTo(fd, `/tasks?task=${id}`));
+  back(backTo(fd, `/tasks?task=${id}`), { msg: 'התגובה נשלחה' });
 }
 
 export async function deleteCommentAction(fd) {
@@ -168,7 +168,7 @@ export async function deleteCommentAction(fd) {
   if (!c || (me.role !== 'admin' && c.user_id !== me.id)) back('/tasks', { err: 'אין הרשאה' });
   await q(`delete from task_comments where id = $1`, [cid]);
   await audit(me.id, 'delete_comment', 'task', c.task_id, { body: c.body }, null);
-  back(backTo(fd, `/tasks?task=${c.task_id}`));
+  back(backTo(fd, `/tasks?task=${c.task_id}`), { msg: 'התגובה נמחקה' });
 }
 
 export async function uploadAttachmentAction(fd) {
@@ -232,7 +232,7 @@ export async function editCommentAction(fd) {
   if (!body) back(backTo(fd, `/tasks?task=${c.task_id}`), { err: 'התגובה ריקה' });
   await q(`update task_comments set body = $1, edited_at = now() where id = $2`, [body, cid]);
   await audit(me.id, 'edit_comment', 'task', c.task_id, { body: c.body }, { body });
-  back(backTo(fd, `/tasks?task=${c.task_id}`));
+  back(backTo(fd, `/tasks?task=${c.task_id}`), { msg: 'התגובה עודכנה' });
 }
 
 // תזכורות: עובד מגדיר לעצמו, מנהל/יוצר המשימה — גם לאחראי
@@ -256,5 +256,5 @@ export async function deleteReminderAction(fd) {
   const r = await one(`select * from task_reminders where id = $1`, [intOrNull(fd.get('id'))]);
   if (!r || !(me.role === 'admin' || r.created_by === me.id || r.user_id === me.id)) back('/tasks', { err: 'אין הרשאה' });
   await q(`delete from task_reminders where id = $1`, [r.id]);
-  back(backTo(fd, `/tasks?task=${r.task_id}`));
+  back(backTo(fd, `/tasks?task=${r.task_id}`), { msg: 'התזכורת נמחקה' });
 }

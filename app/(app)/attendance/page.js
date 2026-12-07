@@ -114,13 +114,13 @@ export default async function AttendancePage({ searchParams }) {
           <div className="card-title"><h2>סיכום יומי</h2>{isAdmin && <a className="btn btn-sm" href={`/api/reports/excel?month=${month}&user=${target.id}`}><Icon name="download" size={15} />Excel</a>}</div>
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>יום</th><th>שעות</th><th>רגילות</th><th>נוספות {Math.round(Number(s.ot1_rate) * 100)}%</th><th>נוספות {Math.round(Number(s.ot2_rate) * 100)}%</th>{showPay && <th>שכר</th>}</tr></thead>
+              <thead><tr><th>יום</th><th>שעות</th><th>רגילות</th>{showPay && <th>שכר</th>}</tr></thead>
               <tbody>
                 {sum.days.map((d) => (
-                  <tr key={d.day}><td>{fmtDay(d.day + 'T12:00:00Z')}</td><td>{fmtHours(d.hours)}</td><td>{fmtHours(d.regular)}</td><td>{fmtHours(d.ot1)}</td><td>{fmtHours(d.ot2)}</td>{showPay && <td>{fmtMoney(d.pay)}</td>}</tr>
+                  <tr key={d.day}><td>{fmtDay(d.day + 'T12:00:00Z')}</td><td>{fmtHours(d.hours)}</td><td>{fmtHours(d.regular)}</td>{showPay && <td>{fmtMoney(d.pay)}</td>}</tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>סה״כ</td><td>{fmtHours(sum.total.hours)}</td><td>{fmtHours(sum.total.regular)}</td><td>{fmtHours(sum.total.ot1)}</td><td>{fmtHours(sum.total.ot2)}</td>{showPay && <td>{fmtMoney(sum.total.pay)}</td>}</tr></tfoot>
+              <tfoot><tr><td>סה״כ</td><td>{fmtHours(sum.total.hours)}</td><td>{fmtHours(sum.total.regular)}</td>{showPay && <td>{fmtMoney(sum.total.pay)}</td>}</tr></tfoot>
             </table>
           </div>
         </div>

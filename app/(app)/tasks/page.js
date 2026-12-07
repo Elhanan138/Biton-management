@@ -184,10 +184,10 @@ export default async function TasksPage({ searchParams }) {
               <Link href={qs({ high: !f.high })} className={`chip ${f.high ? 'chip-primary' : ''}`}>עדיפות גבוהה</Link>
               {(f.q || f.status !== 'active' || f.who || f.late || f.week || f.high) && <Link href={qs({ q: '', status: 'active', who: '', late: false, week: false, high: false })} className="sub" style={{ fontSize: 13 }}>ניקוי</Link>}
             </div>
-            <div className="row" style={{ gap: 4 }}>
-              <Link href={qs({ view: 'list' })} className={`chip ${f.view === 'list' ? 'chip-primary' : ''}`}>רשימה</Link>
-              <Link href={qs({ view: 'kanban' })} className={`chip ${f.view === 'kanban' ? 'chip-primary' : ''}`}>קנבן</Link>
-            </div>
+            <nav className="tabs" aria-label="תצוגה">
+              <Link href={qs({ view: 'list' })} className={f.view === 'list' ? 'on' : ''}><Icon name="list" size={14} />רשימה</Link>
+              <Link href={qs({ view: 'kanban' })} className={f.view === 'kanban' ? 'on' : ''}><Icon name="kanban" size={14} />קנבן</Link>
+            </nav>
           </div>
 
           {f.view === 'list' ? (
