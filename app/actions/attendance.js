@@ -185,5 +185,5 @@ export async function toggleMonthLockAction(fd) {
   if (!del) await q(`insert into month_locks (month, locked_by) values ($1, $2)`, [month, me.id]);
   await audit(me.id, del ? 'unlock' : 'lock', 'month', null, null, { month });
   revalidatePath('/', 'layout');
-  back(`/admin/reports?month=${month}`, { msg: del ? `חודש ${monthLabel(month)} נפתח לעריכה` : `חודש ${monthLabel(month)} ננעל 🔒` });
+  back(`/admin/reports?src=payroll&month=${month}`, { msg: del ? `חודש ${monthLabel(month)} נפתח לעריכה` : `חודש ${monthLabel(month)} ננעל 🔒` });
 }

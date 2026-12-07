@@ -427,3 +427,31 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
   .sheet-done { display: block; } .sheet-done .btn { width: 100%; height: 44px; }
   .sheet-x { font-size: 20px; }
 }
+
+/* BI */
+.bi-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.bi-src { display: flex; flex-direction: column; gap: 6px; margin: 0; transition: border-color .15s, box-shadow .15s; }
+.bi-src:hover { border-color: var(--primary); box-shadow: 0 4px 16px rgb(0 0 0 / .06); }
+.bi-src-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-muted); color: var(--primary); margin-bottom: 4px; }
+.bi-src .sub { font-size: 13px; }
+.bi-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.bi-range .input { width: 150px; height: 36px; }
+.bi-desc { font-size: 12.5px; }
+.bi-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.bi-grid > .card { margin: 0; }
+@media (max-width: 1000px) { .bi-grid { grid-template-columns: 1fr; } .bi-desc { display: none; } }
+.hbars { display: flex; flex-direction: column; gap: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(80px, 160px) 1fr auto; align-items: center; gap: 10px; font-size: 13px; padding: 2px 4px; border-radius: 6px; }
+.hbar:hover { background: var(--muted); }
+.hbar-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-t { height: 14px; }
+.hbar-f { display: block; height: 100%; border-radius: 4px 0 0 4px; border-start-end-radius: 4px; border-end-end-radius: 4px; border-start-start-radius: 0; border-end-start-radius: 0; }
+.hbar-v { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 40px; text-align: start; }
+.tchart { width: 100%; height: auto; }
+.tchart .grid { stroke: var(--border); stroke-width: 1; }
+.tchart .ax { font-size: 11px; fill: var(--muted-fg); }
+.tchart .pt:hover rect[fill="var(--primary)"], .tchart .pt:hover circle { opacity: .75; }
+.bi-pie { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; justify-content: center; }
+.bi-pie .donut-legend { min-width: 200px; }
+.bi-table th a { color: inherit; white-space: nowrap; }
+.bi-table td { white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }

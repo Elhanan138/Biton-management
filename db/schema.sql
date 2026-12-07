@@ -275,3 +275,12 @@ create table if not exists invites (
   created_by int references users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+-- דוחות שמורים (BI)
+create table if not exists saved_reports (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  name text not null,
+  query text not null,
+  created_at timestamptz not null default now()
+);
