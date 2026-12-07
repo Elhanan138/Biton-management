@@ -6,6 +6,10 @@ import Flash from '@/components/Flash';
 import Icon from '@/components/Icon';
 import Submit from '@/components/Submit';
 import { startImpersonationAction } from '@/app/actions/impersonate';
+import { createInviteAction, revokeInviteAction } from '@/app/actions/invites';
+import CopyLink from '@/components/CopyLink';
+import { headers } from 'next/headers';
+import { fmtDateTime } from '@/lib/util';
 
 export default async function UsersPage({ searchParams }) {
   const sp = await searchParams;
@@ -14,6 +18,10 @@ export default async function UsersPage({ searchParams }) {
     `select u.*, exists (select 1 from shifts s where s.user_id = u.id and s.clock_out is null) as working
      from users u order by u.active desc, u.full_name`
   );
+  const invites = await q(`select i.*, u.full_name as creator from invites i left join users u on u.id = i.created_by
+    where not i.revoked and i.expires_at > now() and i.uses < i.max_uses order by i.created_at desc`);
+  const h = await headers();
+  const base = (process.env.APP_URL || `https://${h.get('host')}`).replace(/\/$/, '');
   return (
     <>
       <Flash sp={sp} />
@@ -43,6 +51,29 @@ export default async function UsersPage({ searchParams }) {
             </tbody>
           </table>
         </div>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div className="card-title"><h3 className="row" style={{ gap: 6 }}><Icon name="share" size={16} style={{ color: 'var(--primary)' }} />קישורי הרשמה</h3><span className="sub" style={{ fontSize: 13 }}>שלחו קישור — הנרשמים מקבלים את ההרשאה שנבחרה</span></div>
+        <form action={createInviteAction} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="fsel"><span>הרשאה</span><select className="input" name="role" defaultValue="admin"><option value="admin">מנהל מערכת</option><option value="employee">עובד</option></select></label>
+          <label className="fsel"><span>מספר הרשמות</span><input className="input" type="number" name="uses" min="1" max="50" defaultValue="5" style={{ width: 100 }} /></label>
+          <label className="fsel"><span>תוקף (ימים)</span><input className="input" type="number" name="days" min="1" max="30" defaultValue="7" style={{ width: 100 }} /></label>
+          <label className="fsel" style={{ flex: 1, minWidth: 160 }}><span>הערה</span><input className="input" name="note" placeholder="למשל: מנהלי אתרים" /></label>
+          <Submit className="btn btn-primary"><Icon name="plus" size={15} />יצירת קישור</Submit>
+        </form>
+        {invites.length > 0 && <div style={{ marginTop: 12 }}>{invites.map((i) => {
+          const url = `${base}/join/${i.token}`;
+          return (
+            <div key={i.token} className="list-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ minWidth: 0, flex: 1 }}>
+                <span className="row" style={{ gap: 6 }}><span className={`chip ${i.role === 'admin' ? 'chip-primary' : ''}`}>{i.role === 'admin' ? 'מנהל מערכת' : 'עובד'}</span>{i.note && <b style={{ fontSize: 14 }}>{i.note}</b>}<span className="sub" style={{ fontSize: 12.5 }}>{i.uses}/{i.max_uses} נרשמו · בתוקף עד {fmtDateTime(i.expires_at)}</span></span>
+                <div className="sub" dir="ltr" style={{ fontSize: 12, wordBreak: 'break-all', textAlign: 'start' }}>{url}</div>
+              </span>
+              <span className="row" style={{ gap: 6 }}><CopyLink url={url} />
+                <form action={revokeInviteAction}><input type="hidden" name="token" value={i.token} /><Submit className="btn btn-sm btn-ghost" confirm="לבטל את הקישור?">ביטול</Submit></form></span>
+            </div>
+          );
+        })}</div>}
       </div>
     </>
   );

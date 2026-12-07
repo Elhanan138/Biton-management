@@ -262,3 +262,16 @@ create table if not exists dev_item_files (
   uploaded_by int references users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+-- קישורי הזמנה להרשמה (לעולם לא מעניקים הרשאת מנהל מוצר)
+create table if not exists invites (
+  token text primary key,
+  role text not null default 'employee' check (role in ('admin','employee')),
+  max_uses int not null default 1,
+  uses int not null default 0,
+  expires_at timestamptz not null,
+  revoked boolean not null default false,
+  note text,
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
