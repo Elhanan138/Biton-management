@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import FileInput from './FileInput';
+import { DateField, DateTimeField } from './DateTime';
 import { q } from '@/lib/db';
-import { getVisibleTask } from '@/lib/tasks';
-import { fmtDateTime, isoDate, fileSize, initials, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL } from '@/lib/util';
-import { updateTaskAction, deleteTaskAction, addCommentAction, deleteCommentAction, uploadAttachmentAction, deleteAttachmentAction, checklistAction, setStatusAction } from '@/app/actions/tasks';
+import { getVisibleTask, subordinateIds } from '@/lib/tasks';
+import { fmtDateTime, fmtRelative, isoDate, toLocalInput, fileSize, initials, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL } from '@/lib/util';
+import { updateTaskAction, deleteTaskAction, addCommentAction, deleteCommentAction, uploadAttachmentAction, deleteAttachmentAction, checklistAction, setStatusAction, editCommentAction, addReminderAction, deleteReminderAction } from '@/app/actions/tasks';
 import Submit from './Submit';
 import Icon from './Icon';
 import MentionBox from './MentionBox';
@@ -28,11 +30,15 @@ export default async function TaskPanel({ me, id, self, close }) {
   }
   const isAdmin = me.role === 'admin';
   const canEditAll = isAdmin || t.created_by === me.id;
-  const [comments, files, topics, users] = await Promise.all([
+  const team = isAdmin ? [] : await subordinateIds(me.id);
+  const canAssign = isAdmin || (canEditAll && team.length > 0);
+  const [comments, files, topics, users, reminders] = await Promise.all([
     q(`select c.*, u.full_name from task_comments c left join users u on u.id = c.user_id where c.task_id = $1 order by c.created_at`, [t.id]),
     q(`select id, name, size, uploaded_by, created_at from task_attachments where task_id = $1 order by created_at`, [t.id]),
     q(`select id, name, color from topics order by sort, name`),
     q(`select id, full_name from users where active order by full_name`),
+    q(`select r.*, u.full_name from task_reminders r join users u on u.id = r.user_id
+       where r.task_id = $1 and (r.user_id = $2 or r.created_by = $2 or $3) order by r.remind_at`, [t.id, me.id, me.role === 'admin']),
   ]);
   const names = users.map((u) => u.full_name).sort((a, b) => b.length - a.length);
   const mentionUsers = users.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: u.full_name, initials: initials(u.full_name) }));
@@ -72,10 +78,10 @@ export default async function TaskPanel({ me, id, self, close }) {
             {canEditAll ? <AutoSelect className="input" name="priority" defaultValue={t.priority}>{Object.entries(PRIORITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</AutoSelect>
               : <div className="input" style={ro}>{PRIORITY_LABEL[t.priority]}</div>}
             <label>אחראי</label>
-            {isAdmin ? <AutoSelect className="input" name="assignee_id" defaultValue={t.assignee_id || ''}><option value="">ללא אחראי</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</AutoSelect>
+            {canAssign ? <AutoSelect className="input" name="assignee_id" defaultValue={t.assignee_id || ''}><option value="">ללא אחראי</option>{users.filter((u) => isAdmin || u.id === me.id || team.includes(u.id) || u.id === t.assignee_id).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</AutoSelect>
               : <div className="input" style={ro}>{t.assignee_name || '—'}</div>}
             <label>תאריך יעד</label>
-            {canEditAll ? <AutoInput className="input" type="date" name="due_date" defaultValue={t.due_date ? isoDate(t.due_date) : ''} />
+            {canEditAll ? <DateField name="due_date" autoSubmit placeholder="ללא תאריך יעד" defaultValue={t.due_date ? isoDate(t.due_date) : ''} />
               : <div className="input" style={ro}>{t.due_date ? isoDate(t.due_date).split('-').reverse().join('/') : '—'}</div>}
             <label>ברשימה</label>
             {canEditAll ? <AutoSelect className="input" name="topic_id" defaultValue={t.topic_id || ''}><option value="">ללא רשימה</option>{topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</AutoSelect>
@@ -84,7 +90,7 @@ export default async function TaskPanel({ me, id, self, close }) {
           {canEditAll
             ? <AutoTextarea className="input" name="description" defaultValue={t.description || ''} placeholder="תיאור, הערות, קישורים…" rows={3} />
             : t.description && <div style={{ whiteSpace: 'pre-wrap' }}>{t.description}</div>}
-          {isAdmin && <div className="sub row" style={{ fontSize: 12, gap: 4 }}><NotifyPreview label="תצוגה מקדימה: התראת שיוך לאחראי" title={`משימה הוקצתה לך: ${t.title}`} body={`ע״י ${me.full_name}`} link={`/tasks/${t.id}`} recipients="{assignee_id}" />האחראי מקבל התראה ומייל כשהמשימה משויכת אליו</div>}
+          {canAssign && <div className="sub row" style={{ fontSize: 12, gap: 4 }}><NotifyPreview label="תצוגה מקדימה: התראת שיוך לאחראי" title={`משימה הוקצתה לך: ${t.title}`} body={`ע״י ${me.full_name}`} link={`/tasks/${t.id}`} recipients="{assignee_id}" />האחראי מקבל התראה ומייל כשהמשימה משויכת אליו</div>}
         </form>
 
         <section className="sheet-sec">
@@ -117,9 +123,48 @@ export default async function TaskPanel({ me, id, self, close }) {
           ))}
           <form action={uploadAttachmentAction} className="row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
             <input type="hidden" name="task_id" value={t.id} /><H />
-            <input type="file" name="file" required style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
+            <FileInput required />
             <Submit className="btn btn-sm"><Icon name="upload" size={14} />העלאה</Submit>
           </form>
+        </section>
+
+        <section className="sheet-sec">
+          <h3><Icon name="bell" size={15} /> תזכורות</h3>
+          {reminders.map((r) => (
+            <div key={r.id} className="check-item" style={{ opacity: r.sent_at ? 0.55 : 1 }}>
+              <Icon name="clock" size={14} />
+              <span style={{ flex: 1, minWidth: 0 }}>{fmtDateTime(r.remind_at)}{r.user_id !== me.id && <span className="sub"> · ל{r.full_name}</span>}{r.note && <span className="sub"> · {r.note}</span>}{r.sent_at && <span className="chip" style={{ marginInlineStart: 6 }}>נשלחה</span>}{!r.sent_at && r.email && <span className="sub"> · + מייל</span>}</span>
+              <form action={deleteReminderAction} className="hover-show"><input type="hidden" name="id" value={r.id} /><H />
+                <Submit className="icon-btn" title="מחיקת תזכורת"><Icon name="x" size={13} /></Submit></form>
+            </div>
+          ))}
+          <details className="rem-add">
+            <summary className="sub" style={{ cursor: 'pointer', fontSize: 13.5, padding: '4px 0' }}>+ תזכורת חדשה</summary>
+            <form action={addReminderAction} className="stack" style={{ gap: 8, marginTop: 6 }}>
+              <input type="hidden" name="task_id" value={t.id} /><H />
+              <div className="row" style={{ gap: 4 }}>
+                {[['בעוד שעה', 1], ['מחר ב-9:00', 'tomorrow'], ['ביום היעד', 'due']].filter(([, k]) => k !== 'due' || t.due_date).map(([l, k]) => {
+                  const d = new Date();
+                  if (k === 1) d.setTime(d.getTime() + 3600000);
+                  const v = k === 1 ? toLocalInput(d) : k === 'tomorrow' ? toLocalInput(new Date(d.getTime() + 86400000)).slice(0, 11) + '09:00' : isoDate(t.due_date) + 'T09:00';
+                  return <button key={l} className="chip" name="remind_at" value={v} formNoValidate>{l}</button>;
+                })}
+              </div>
+              <DateTimeField name="remind_at" />
+              <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                {(isAdmin || canEditAll) && <select className="input" name="user_id" defaultValue={me.id} style={{ flex: 1 }} aria-label="למי להזכיר">
+                  {users.map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? 'לי' : u.full_name}</option>)}</select>}
+                <input className="input" name="note" placeholder="הערה (לא חובה)" style={{ flex: 1.4 }} />
+              </div>
+              <div className="spread">
+                <label className="check"><input type="checkbox" name="email" defaultChecked />גם במייל</label>
+                <span className="row" style={{ gap: 4 }}>
+                  <NotifyPreview label="תצוגה מקדימה: תזכורת" title={`⏰ תזכורת: ${t.title}`} body="{note}" link={`/tasks/${t.id}`} recipients="{user_id}" />
+                  <Submit className="btn btn-sm">קביעת תזכורת</Submit>
+                </span>
+              </div>
+            </form>
+          </details>
         </section>
 
         <section className="sheet-sec">
@@ -132,8 +177,19 @@ export default async function TaskPanel({ me, id, self, close }) {
                 <div key={c.id} className={`msg ${mine ? 'mine' : ''}`}>
                   {!mine && <span className="avatar" style={{ width: 26, height: 26, fontSize: 11 }}>{initials(c.full_name || '?')}</span>}
                   <div className="bubble">
-                    <div className="sub" style={{ fontSize: 11.5 }}>{mine ? 'את/ה' : c.full_name} · {fmtDateTime(c.created_at)}</div>
+                    <div className="sub" style={{ fontSize: 11.5 }}>{mine ? 'את/ה' : c.full_name} · <span title={fmtDateTime(c.created_at)}>{fmtRelative(c.created_at)}</span></div>
                     <div style={{ whiteSpace: 'pre-wrap' }}>{renderBody(c.body, names)}</div>
+                    {c.edited_at && <span className="sub" style={{ fontSize: 11 }} title={fmtDateTime(c.edited_at)}>(נערך)</span>}
+                    {mine && (
+                      <details className="c-edit">
+                        <summary className="sub" style={{ fontSize: 11.5, cursor: 'pointer' }}>עריכה</summary>
+                        <form action={editCommentAction} className="stack" style={{ gap: 4, marginTop: 4 }}>
+                          <input type="hidden" name="id" value={c.id} /><H />
+                          <textarea className="input" name="body" defaultValue={c.body} rows={2} required />
+                          <Submit className="btn btn-sm">שמירה</Submit>
+                        </form>
+                      </details>
+                    )}
                   </div>
                   {(isAdmin || mine) && <form action={deleteCommentAction} className="hover-show"><input type="hidden" name="id" value={c.id} /><H />
                     <Submit className="icon-btn" confirm="למחוק את התגובה?" title="מחיקת תגובה"><Icon name="trash" size={13} /></Submit></form>}

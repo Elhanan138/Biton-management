@@ -1,4 +1,6 @@
 import { requireUser } from '@/lib/auth';
+import FileInput from '@/components/FileInput';
+import { MonthField } from '@/components/DateTime';
 import { q } from '@/lib/db';
 import { fmtDate, fileSize, monthLabel, currentMonth, shiftMonth, initials } from '@/lib/util';
 import { uploadPayslipAction, deletePayslipAction } from '@/app/actions/org';
@@ -30,8 +32,8 @@ export default async function PayslipsPage({ searchParams }) {
           <form action={uploadPayslipAction} className="form-grid">
             <div className="field"><label>עובד</label>
               <select className="input" name="user_id" required defaultValue=""><option value="" disabled>בחירה…</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>
-            <div className="field"><label>חודש</label><input className="input" type="month" name="period" required defaultValue={prev} /></div>
-            <div className="field full"><label>קובץ PDF (עד 4MB)</label><input type="file" name="file" accept="application/pdf,image/*" required /></div>
+            <div className="field"><label>חודש</label><MonthField name="period" required defaultValue={prev} /></div>
+            <div className="field full"><label>קובץ PDF (עד 4MB)</label><FileInput accept="application/pdf,image/*" required /></div>
             <div className="full sub row" style={{ fontSize: 12.5, gap: 4 }}><NotifyPreview title="תלוש שכר {period} זמין" body="אפשר לצפות ולהוריד בפורטל" link="/payslips" recipients="{user_id}" />העובד יקבל התראה ומייל. העלאה חוזרת לאותו חודש מחליפה את הקובץ.</div>
             <div className="full"><Submit><Icon name="upload" size={16} />העלאה</Submit></div>
           </form>

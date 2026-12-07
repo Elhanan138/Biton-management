@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth';
+import { DateField } from '@/components/DateTime';
 import { q } from '@/lib/db';
 import { upcoming, whenLabel } from '@/lib/people';
 import { fmtPlainDate, todayIso } from '@/lib/util';
@@ -23,7 +24,7 @@ export default async function EventsPage({ searchParams }) {
           <summary className="spread"><h3>אירוע חדש</h3><Icon name="plus" /></summary>
           <form action={createEventAction} className="form-grid" style={{ marginTop: 12 }}>
             <div className="field"><label>כותרת</label><input className="input" name="title" required placeholder="ערב צוות" /></div>
-            <div className="field"><label>תאריך</label><input className="input" type="date" name="event_date" required /></div>
+            <div className="field"><label>תאריך</label><DateField name="event_date" required /></div>
             <div className="field full"><label>פרטים</label><textarea className="input" name="description" /></div>
             <div className="full row" style={{ gap: 4 }}><label className="check"><input type="checkbox" name="notify" defaultChecked />לשלוח התראה לכל העובדים</label><NotifyPreview title="אירוע חדש: {title}" body={"{event_date}\n{description}"} link="/events" recipients="כל העובדים" /></div>
             <div className="full"><Submit>הוספה</Submit></div>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DateTimeField } from '@/components/DateTime';
 import { requireUser } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { getSettings } from '@/lib/server';
@@ -137,8 +138,8 @@ function ShiftForm({ mode, shift, userId, backTo }) {
       {shift && <input type="hidden" name="shift_id" value={shift.id} />}
       {admin && !shift && <input type="hidden" name="user_id" value={userId} />}
       <div className="form-grid">
-        <div className="field"><label>כניסה</label><input className="input" type="datetime-local" name="clock_in" required defaultValue={toLocalInput(shift?.clock_in)} /></div>
-        <div className="field"><label>יציאה</label><input className="input" type="datetime-local" name="clock_out" required={!admin} defaultValue={toLocalInput(shift?.clock_out)} /></div>
+        <div className="field"><label>כניסה</label><DateTimeField name="clock_in" required defaultValue={toLocalInput(shift?.clock_in)} /></div>
+        <div className="field"><label>יציאה</label><DateTimeField name="clock_out" required={!admin} defaultValue={toLocalInput(shift?.clock_out)} /></div>
         {admin
           ? <div className="field full"><label>הערה</label><input className="input" name="note" defaultValue={shift?.note || ''} /></div>
           : <div className="field full"><label>סיבה</label><input className="input" name="reason" required placeholder="שכחתי לסמן יציאה" /></div>}

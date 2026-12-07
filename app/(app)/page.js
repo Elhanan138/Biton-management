@@ -5,7 +5,7 @@ import { getSettings } from '@/lib/server';
 import { getOpenShift, monthShifts, summarize } from '@/lib/attendance';
 import { upcoming, whenLabel } from '@/lib/people';
 import { taskScope } from '@/lib/tasks';
-import { currentMonth, todayIso, fmtLong, fmtHours, fmtPlainDate, hoursBetween, STATUS_LABEL, initials, fmtTime, isoDate } from '@/lib/util';
+import { currentMonth, todayIso, fmtLong, fmtHours, fmtDue, hoursBetween, STATUS_LABEL, initials, fmtTime, isoDate } from '@/lib/util';
 import ClockCard from '@/components/ClockCard';
 import Flash from '@/components/Flash';
 import Icon from '@/components/Icon';
@@ -80,13 +80,13 @@ export default async function Home({ searchParams }) {
             <div className="card-title"><h3>המשימות שלי</h3><Link href="/tasks" className="sub" style={{ color: 'var(--primary)' }}>הכל</Link></div>
             {tasks.length === 0 ? <div className="empty" style={{ padding: 10 }}>אין משימות פתוחות</div> :
               tasks.map((t) => {
-                const due = t.due_date ? fmtPlainDate(t.due_date) : null;
+                const due = t.due_date ? fmtDue(t.due_date) : null;
                 const late = t.due_date && isoDate(t.due_date) < today;
                 const isToday = t.due_date && isoDate(t.due_date) === today;
                 return (
                   <Link key={t.id} href={`/tasks?task=${t.id}`} className="list-row">
                     <span>{t.title}{t.topic && <span className="sub"> · {t.topic}</span>}</span>
-                    {due ? <span className={`chip ${late ? 'chip-danger' : isToday ? 'chip-warning' : ''}`}>{late ? 'באיחור' : isToday ? 'היום' : due}</span>
+                    {due ? <span className={`chip ${late ? 'chip-danger' : isToday ? 'chip-warning' : ''}`}>{late ? `באיחור · ${due}` : due}</span>
                       : <span className="chip">{STATUS_LABEL[t.status]}</span>}
                   </Link>
                 );

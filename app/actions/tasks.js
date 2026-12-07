@@ -3,8 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
 import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
-import { getVisibleTask } from '@/lib/tasks';
-import { STATUS_LABEL } from '@/lib/util';
+import { getVisibleTask, subordinateIds } from '@/lib/tasks';
+import { STATUS_LABEL, fromLocalInput } from '@/lib/util';
 
 const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
@@ -60,7 +60,7 @@ export async function createTaskAction(fd) {
   const title = str(fd, 'title', 200);
   if (!title) back('/tasks', { err: 'חסרה כותרת למשימה' });
   let assignee = intOrNull(fd.get('assignee_id'));
-  if (!isAdmin) assignee = me.id;
+  if (!isAdmin) { const team = await subordinateIds(me.id); if (!assignee || !team.includes(assignee)) assignee = me.id; }
   if (assignee) {
     const ok = await one(`select id from users where id = $1 and active`, [assignee]);
     if (!ok) assignee = null;
@@ -91,7 +91,12 @@ export async function updateTaskAction(fd) {
   const status = STATUSES.includes(fd.get('status')) ? fd.get('status') : t.status;
   let next = { status };
   if (canEditAll) {
-    let assignee = isAdmin ? intOrNull(fd.get('assignee_id')) : t.assignee_id;
+    let assignee = t.assignee_id;
+    if (fd.has('assignee_id')) {
+      const want = intOrNull(fd.get('assignee_id'));
+      if (isAdmin) assignee = want;
+      else { const team = await subordinateIds(me.id); if (want === me.id || (want && team.includes(want))) assignee = want; }
+    }
     next = {
       ...next,
       title: str(fd, 'title', 200) || t.title,
@@ -216,4 +221,40 @@ export async function deleteTopicAction(fd) {
   if (t) await audit(me.id, 'delete', 'topic', id, { name: t.name }, null);
   revalidatePath('/tasks');
   back('/tasks', { msg: 'הרשימה נמחקה (המשימות שלה עברו ל"ללא רשימה")' });
+}
+
+export async function editCommentAction(fd) {
+  const me = await requireUser();
+  const cid = intOrNull(fd.get('id'));
+  const c = await one(`select * from task_comments where id = $1`, [cid]);
+  if (!c || c.user_id !== me.id) back('/tasks', { err: 'אפשר לערוך רק תגובות שלך' });
+  const body = str(fd, 'body', 4000);
+  if (!body) back(backTo(fd, `/tasks?task=${c.task_id}`), { err: 'התגובה ריקה' });
+  await q(`update task_comments set body = $1, edited_at = now() where id = $2`, [body, cid]);
+  await audit(me.id, 'edit_comment', 'task', c.task_id, { body: c.body }, { body });
+  back(backTo(fd, `/tasks?task=${c.task_id}`));
+}
+
+// תזכורות: עובד מגדיר לעצמו, מנהל/יוצר המשימה — גם לאחראי
+export async function addReminderAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('task_id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  const at = fromLocalInput(str(fd, 'remind_at', 16));
+  if (!at) back(backTo(fd, `/tasks?task=${id}`), { err: 'יש לבחור תאריך ושעה לתזכורת' });
+  let uid = intOrNull(fd.get('user_id')) || me.id;
+  if (uid !== me.id && !(me.role === 'admin' || t.created_by === me.id)) uid = me.id;
+  await q(`insert into task_reminders (task_id, user_id, remind_at, note, email, created_by) values ($1,$2,$3,$4,$5,$6)`,
+    [id, uid, at, str(fd, 'note', 300) || null, fd.get('email') === 'on', me.id]);
+  await audit(me.id, 'reminder', 'task', id, null, { user_id: uid, remind_at: at });
+  back(backTo(fd, `/tasks?task=${id}`), { msg: 'התזכורת נקבעה' });
+}
+
+export async function deleteReminderAction(fd) {
+  const me = await requireUser();
+  const r = await one(`select * from task_reminders where id = $1`, [intOrNull(fd.get('id'))]);
+  if (!r || !(me.role === 'admin' || r.created_by === me.id || r.user_id === me.id)) back('/tasks', { err: 'אין הרשאה' });
+  await q(`delete from task_reminders where id = $1`, [r.id]);
+  back(backTo(fd, `/tasks?task=${r.task_id}`));
 }

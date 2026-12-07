@@ -1,14 +1,16 @@
 import Link from 'next/link';
+import { DateField } from '@/components/DateTime';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { taskScope } from '@/lib/tasks';
-import { fmtPlainDate, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
+import { taskScope, subordinateIds } from '@/lib/tasks';
+import { fmtDue, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
 import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction } from '@/app/actions/tasks';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
 import AutoSelect from '@/components/AutoSelect';
 import TaskPanel from '@/components/TaskPanel';
+import KanbanDnD from '@/components/KanbanDnD';
 import NotifyPreview from '@/components/NotifyPreview';
 
 const STATUS_FILTERS = [['active', 'פעילות'], ['all', 'הכל'], ...Object.entries(STATUS_LABEL)];
@@ -23,12 +25,14 @@ export default async function TasksPage({ searchParams }) {
   const sp = await searchParams;
   const me = await requireUser();
   const isAdmin = me.role === 'admin';
+  const team = isAdmin ? [] : await subordinateIds(me.id);
+  const canPick = isAdmin || team.length > 0;
   const f = {
     list: sp.list || '',
     status: STATUS_FILTERS.some(([k]) => k === sp.status) ? sp.status : 'active',
     view: sp.view === 'kanban' ? 'kanban' : 'list',
     q: (sp.q || '').trim(),
-    who: isAdmin && sp.who ? String(Number(sp.who) || '') : '',
+    who: canPick && sp.who ? String(Number(sp.who) || '') : '',
     late: sp.late === '1', week: sp.week === '1', high: sp.high === '1',
     task: sp.task ? String(Number(sp.task) || '') : '',
   };
@@ -58,7 +62,7 @@ export default async function TasksPage({ searchParams }) {
       params
     ),
     q(`select id, name, color from topics order by sort, name`),
-    isAdmin ? q(`select id, full_name from users where active order by full_name`) : [],
+    canPick ? q(`select id, full_name from users where active and ($1 or id = any($2::int[])) order by full_name`, [isAdmin, [...team, me.id]]) : [],
   ]);
 
   const today = todayIso();
@@ -93,7 +97,7 @@ export default async function TasksPage({ searchParams }) {
         {cl.length > 0 && <span className="row" style={{ gap: 2 }}><Icon name="checklist" size={12} />{cl.filter((i) => i.done).length}/{cl.length}</span>}
         {t.comments > 0 && <span>{t.comments} תגובות</span>}
         {t.files > 0 && <span className="row" style={{ gap: 2 }}><Icon name="clip" size={12} />{t.files}</span>}
-        {d && <span className={isLate(t) ? 'chip chip-danger' : ''}>{isLate(t) ? 'באיחור · ' : ''}{fmtPlainDate(d)}</span>}
+        {d && <span className={isLate(t) ? 'chip chip-danger' : ''}>{isLate(t) ? 'באיחור · ' : <Icon name="calendar" size={12} />}{fmtDue(d)}</span>}
       </span>
     );
   };
@@ -112,7 +116,7 @@ export default async function TasksPage({ searchParams }) {
       <div className="page-head">
         <div>
           <h1>{current ? current.name : 'משימות'}</h1>
-          <div className="sub">{isAdmin ? 'כל המשימות בארגון' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
+          <div className="sub">{isAdmin ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
         </div>
         <details className="inline" style={{ position: 'relative' }}>
           <summary className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</summary>
@@ -122,10 +126,10 @@ export default async function TasksPage({ searchParams }) {
               <div className="field full"><label>כותרת</label><input className="input" name="title" required /></div>
               <div className="field"><label>רשימה</label>
                 <select className="input" name="topic_id" defaultValue={topicById[f.list] ? f.list : ''}><option value="">ללא רשימה</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
-              {isAdmin && <div className="field"><label>אחראי</label>
+              {canPick && <div className="field"><label>אחראי</label>
                 <select className="input" name="assignee_id" defaultValue=""><option value="">ללא</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>}
-              <div className="field"><label>תאריך יעד</label><input className="input" type="date" name="due_date" /></div>
-              {isAdmin && <div className="field full sub row" style={{ fontSize: 12.5, gap: 4 }}><NotifyPreview title="משימה חדשה: {title}" body={`הוקצתה לך ע״י ${me.full_name}`} link="/tasks" recipients="{assignee_id}" />האחראי יקבל התראה ומייל</div>}
+              <div className="field"><label>תאריך יעד</label><DateField name="due_date" placeholder="ללא תאריך יעד" /></div>
+              {canPick && <div className="field full sub row" style={{ fontSize: 12.5, gap: 4 }}><NotifyPreview title="משימה חדשה: {title}" body={`הוקצתה לך ע״י ${me.full_name}`} link="/tasks" recipients="{assignee_id}" />האחראי יקבל התראה ומייל</div>}
               <div className="field"><label>עדיפות</label>
                 <select className="input" name="priority" defaultValue="medium">{Object.entries(PRIORITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
               <div className="field full"><label>תיאור</label><textarea className="input" name="description" /></div>
@@ -170,7 +174,7 @@ export default async function TasksPage({ searchParams }) {
             {['late', 'week', 'high'].map((k) => f[k] && <input key={k} type="hidden" name={k} value="1" />)}
             <input className="input" name="q" defaultValue={f.q} placeholder="חיפוש משימה..." style={{ flex: 1, minWidth: 160 }} />
             <select className="input" name="status" defaultValue={f.status} style={{ width: 130 }}>{STATUS_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            {isAdmin && <select className="input" name="who" defaultValue={f.who} style={{ width: 150 }}><option value="">כל העובדים</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select>}
+            {canPick && <select className="input" name="who" defaultValue={f.who} style={{ width: 150 }}><option value="">{isAdmin ? 'כל העובדים' : 'אני והצוות שלי'}</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select>}
             <button className="btn btn-sm">סינון</button>
           </form>
           <div className="spread" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
@@ -208,13 +212,15 @@ export default async function TasksPage({ searchParams }) {
             )
           ) : (
             <div className="kanban">
+              <KanbanDnD formId="kanban-move" />
+              <form id="kanban-move" action={setStatusAction} hidden><input name="id" defaultValue="" /><input name="status" defaultValue="" /><input type="hidden" name="back" value={here} /></form>
               {Object.entries(STATUS_LABEL).map(([s, label]) => {
                 const col = tasks.filter((t) => t.status === s);
                 return (
-                  <div key={s} className={`kcol ${s}`}>
+                  <div key={s} className={`kcol ${s}`} data-status={s}>
                     <div className="spread"><b style={{ fontSize: 14 }}>{label}</b><span className="chip">{col.length}</span></div>
                     {col.map((t) => (
-                      <div key={t.id} className="kcard" style={{ opacity: s === 'done' ? 0.65 : 1 }}>
+                      <div key={t.id} className="kcard" data-id={t.id} data-status={s} style={{ opacity: s === 'done' ? 0.65 : 1 }}>
                         <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
                           <DoneCircle t={t} />
                           <Link href={qs({ task: String(t.id) })} scroll={false} style={{ flex: 1, minWidth: 0, fontWeight: 500, fontSize: 14, textDecoration: s === 'done' ? 'line-through' : 'none' }}>{t.title}</Link>

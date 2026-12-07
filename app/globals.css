@@ -191,3 +191,31 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .bubble { background: var(--muted); border-radius: 14px 14px 14px 4px; padding: 7px 11px; font-size: 14px; min-width: 0; }
 .msg.mine .bubble { background: var(--primary-muted); border-radius: 14px 14px 4px 14px; }
 .kcard { cursor: default; } .kcard:hover, .task-row:hover { background: color-mix(in srgb, var(--muted) 50%, transparent); }
+
+/* בוררי תאריך ושעה */
+.dt { position: relative; }
+.dt-input { display: flex; align-items: center; gap: 6px; cursor: text; color: var(--muted-fg); }
+.dt-input input { border: none; outline: none; background: none; font: inherit; color: var(--foreground); flex: 1; min-width: 0; padding: 0; }
+.dt-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-muted); }
+.dt-clear { border: none; background: none; cursor: pointer; color: var(--muted-fg); padding: 2px; display: inline-flex; border-radius: 50%; }
+.dt-clear:hover { background: var(--muted); }
+.dt-pop { position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 70; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.14); padding: 10px; width: 266px; }
+.dt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.dt-dow { font-size: 11.5px; color: var(--muted-fg); padding: 4px 0; }
+.dt-day { border: none; background: none; height: 32px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--foreground); }
+.dt-day:hover { background: var(--muted); }
+.dt-day.today { font-weight: 700; color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.dt-day.on { background: var(--primary); color: var(--primary-fg); }
+.dt-times { width: 130px; max-height: 220px; overflow-y: auto; padding: 4px; }
+.dt-slot { display: block; width: 100%; border: none; background: none; padding: 6px 10px; text-align: center; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13.5px; direction: ltr; }
+.dt-slot:hover { background: var(--muted); } .dt-slot.on { background: var(--primary-muted); color: var(--primary); font-weight: 600; }
+.dt-value { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; bottom: 0; inset-inline-start: 50%; }
+.field > .dt, .field > .row { width: 100%; }
+.kcard[draggable="true"] { cursor: grab; } .kcard.dragging { opacity: .4 !important; }
+.kcol.drop { outline: 2px dashed var(--primary); outline-offset: -2px; background: var(--primary-muted); }
+.kanban > form, .kanban > script { display: none; }
+.c-edit summary { list-style: none; } .c-edit summary::-webkit-details-marker { display: none; }
+.file-in { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: pointer; position: relative; }
+.file-in input { position: absolute; opacity: 0; width: 1px; height: 1px; bottom: 0; inset-inline-start: 30px; }
+.file-in .file-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.file-in:focus-within .btn { box-shadow: 0 0 0 3px var(--primary-muted); }

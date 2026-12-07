@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { initials } from '@/lib/util';
+import { initials, fmtHours } from '@/lib/util';
 import { updateTeamMemberAction } from '@/app/actions/admin';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
@@ -14,6 +14,11 @@ export default async function TeamPage({ searchParams }) {
   const users = await q(
     `select u.id, u.full_name, u.email, u.role, u.job_title, u.department, u.manager_id,
        (select count(*)::int from tasks t where t.assignee_id = u.id and t.status <> 'done') as open_tasks,
+       (select count(*)::int from tasks t where t.assignee_id = u.id and t.status <> 'done' and t.due_date < (now() at time zone 'Asia/Jerusalem')::date) as late_tasks,
+       (select count(*)::int from tasks t where t.assignee_id = u.id and t.status = 'stuck') as stuck_tasks,
+       (select count(*)::int from tasks t where t.assignee_id = u.id and t.completed_at >= date_trunc('month', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem') as done_month,
+       (select coalesce(sum(extract(epoch from (coalesce(s.clock_out, now()) - s.clock_in)) / 3600), 0)::float from shifts s
+          where s.user_id = u.id and s.clock_in >= date_trunc('month', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem') as hours_month,
        exists (select 1 from shifts s where s.user_id = u.id and s.clock_out is null) as on_shift
      from users u where u.active order by u.full_name`
   );
@@ -36,6 +41,7 @@ export default async function TeamPage({ searchParams }) {
           </span>
           <span className="row" style={{ gap: 4, marginInlineStart: 'auto' }}>
             {u.on_shift && <span className="chip chip-success">במשמרת</span>}
+            {u.open_tasks > 0 && <Link href={`/tasks?who=${u.id}`} className={`chip ${u.late_tasks ? 'chip-danger' : ''}`} title="משימות פתוחות">{u.open_tasks} משימות{u.late_tasks ? ` · ${u.late_tasks} באיחור` : ''}</Link>}
             {u.role === 'admin' && <span className="chip chip-primary">מנהל מערכת</span>}
             {sub.length > 0 && <span className="chip" title="כפיפים ישירים"><Icon name="users" size={12} />{sub.length}</span>}
           </span>
@@ -45,6 +51,7 @@ export default async function TeamPage({ searchParams }) {
     );
   };
   const roots = kids(null);
+  const managers = users.filter((u) => kids(u.id).length > 0);
   const rows = deptFilter ? users.filter((u) => (u.department || '') === deptFilter) : users;
 
   return (
@@ -53,6 +60,32 @@ export default async function TeamPage({ searchParams }) {
       <div className="page-head">
         <div><h1>הצוות שלי</h1><div className="sub">{users.length} עובדים פעילים · מבנה ארגוני ושיוך מנהלים</div></div>
         <Link href="/admin/users/new" className="btn btn-primary"><Icon name="plus" size={16} />הוספת עובד</Link>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-title"><h2>דשבורד צוותים</h2><span className="sub" style={{ fontSize: 13 }}>החודש · כולל כל הכפופים (ישירים ועקיפים)</span></div>
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>צוות</th><th>אנשים</th><th>במשמרת</th><th>משימות פתוחות</th><th>באיחור</th><th>תקועות</th><th>הושלמו החודש</th><th>שעות החודש</th></tr></thead>
+          <tbody>
+            {[...managers, null].map((m) => {
+              const members = m ? [m, ...[...desc(m.id)].map((id) => byId[id])] : users;
+              const sum = (k) => members.reduce((a, u) => a + (Number(u[k]) || 0), 0);
+              return (
+                <tr key={m ? m.id : 'all'} style={m ? undefined : { fontWeight: 600, background: 'var(--muted)' }}>
+                  <td>{m ? <span className="row" style={{ gap: 6 }}><span className="avatar" style={{ width: 22, height: 22, fontSize: 10 }}>{initials(m.full_name)}</span>הצוות של {m.full_name}</span> : 'כל הארגון'}</td>
+                  <td>{members.length}</td>
+                  <td>{members.filter((u) => u.on_shift).length}</td>
+                  <td>{sum('open_tasks')}</td>
+                  <td>{sum('late_tasks') ? <span className="chip chip-danger">{sum('late_tasks')}</span> : 0}</td>
+                  <td>{sum('stuck_tasks') ? <span className="chip chip-danger">{sum('stuck_tasks')}</span> : 0}</td>
+                  <td>{sum('done_month')}</td>
+                  <td>{fmtHours(sum('hours_month'))}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
+        {managers.length === 0 && <div className="sub" style={{ fontSize: 13, marginTop: 8 }}>שייכו מנהלים ישירים למטה כדי לראות נתונים לפי צוות</div>}
       </div>
 
       <div className="stack">

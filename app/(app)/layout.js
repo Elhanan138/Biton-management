@@ -1,6 +1,6 @@
 import Shell from '@/components/Shell';
 import { requireUser } from '@/lib/auth';
-import { getSettings } from '@/lib/server';
+import { getSettings, deliverDueReminders } from '@/lib/server';
 import { one } from '@/lib/db';
 import { initials, ROLE_LABEL } from '@/lib/util';
 import { logoutAction } from '../actions/auth';
@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function AppLayout({ children }) {
   const me = await requireUser();
   const s = await getSettings();
+  await deliverDueReminders().catch(() => 0);
   const isAdmin = me.role === 'admin';
   const counts = await one(
     `select

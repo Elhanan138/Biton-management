@@ -196,3 +196,18 @@ alter table tasks add constraint tasks_priority_check check (priority in ('low',
 -- היררכיה ארגונית
 alter table users add column if not exists manager_id int references users(id) on delete set null;
 alter table users add column if not exists department text;
+
+-- עריכת תגובות + תזכורות למשימות
+alter table task_comments add column if not exists edited_at timestamptz;
+create table if not exists task_reminders (
+  id serial primary key,
+  task_id int not null references tasks(id) on delete cascade,
+  user_id int not null references users(id) on delete cascade,
+  remind_at timestamptz not null,
+  note text,
+  email boolean not null default true,
+  sent_at timestamptz,
+  created_by int references users(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists reminders_due on task_reminders(remind_at) where sent_at is null;

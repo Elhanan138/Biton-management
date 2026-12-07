@@ -1,6 +1,6 @@
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { fmtDateTime } from '@/lib/util';
+import { fmtRelative, fmtDateTime } from '@/lib/util';
 import { markAllReadAction } from '@/app/actions/org';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
@@ -26,7 +26,7 @@ export default async function NotificationsPage() {
               <span><span style={{ fontWeight: n.read_at ? 400 : 500 }}>{n.title}</span>
                 {n.body && <div className="sub" style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{n.body}</div>}</span>
             </span>
-            <span className="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{fmtDateTime(n.created_at)}</span>
+            <span className="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}><span title={fmtDateTime(n.created_at)}>{fmtRelative(n.created_at)}</span></span>
           </a>
           <NotifyPreview title={n.title} body={n.body || ''} link={n.link} />
           </div>

@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth';
+import FileInput from '@/components/FileInput';
 import { q } from '@/lib/db';
 import { fmtDate, fileSize } from '@/lib/util';
 import { uploadDocumentAction, deleteDocumentAction } from '@/app/actions/org';
@@ -25,7 +26,7 @@ export default async function DocumentsPage({ searchParams }) {
             <div className="field"><label>כותרת</label><input className="input" name="title" placeholder="נוהל עבודה מהבית" /></div>
             <div className="field"><label>קטגוריה</label><input className="input" name="category" list="cats" placeholder="נהלים" />
               <datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></div>
-            <div className="field full"><label>קובץ (עד 4MB)</label><input type="file" name="file" required /></div>
+            <div className="field full"><label>קובץ (עד 4MB)</label><FileInput required /></div>
             <div className="full row" style={{ gap: 4 }}><label className="check"><input type="checkbox" name="notify" defaultChecked />לשלוח התראה לכל העובדים</label><NotifyPreview title="מסמך חדש: {title}" body={'נוסף לקטגוריה "{category}"'} link="/documents" recipients="כל העובדים" /></div>
             <div className="full"><Submit><Icon name="upload" size={16} />העלאה</Submit></div>
           </form>

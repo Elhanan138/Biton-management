@@ -1,4 +1,5 @@
 import { WEEKDAYS, isoDate } from '@/lib/util';
+import { DateField, TimeField } from './DateTime';
 import Submit from './Submit';
 
 export default function UserForm({ user, action, isNew }) {
@@ -16,16 +17,16 @@ export default function UserForm({ user, action, isNew }) {
           <div className="field"><label>תפקיד</label><input className="input" name="job_title" defaultValue={u.job_title || ''} placeholder="נציג מכירות" /></div>
           <div className="field"><label>טלפון</label><input className="input" name="phone" dir="ltr" defaultValue={u.phone || ''} /></div>
           <div className="field"><label>מדינה</label><input className="input" name="country" defaultValue={u.country || ''} placeholder="ארה״ב" /></div>
-          <div className="field"><label>תאריך לידה</label><input className="input" type="date" name="birthday" defaultValue={u.birthday ? isoDate(u.birthday) : ''} /></div>
-          <div className="field"><label>תאריך תחילת עבודה</label><input className="input" type="date" name="start_date" defaultValue={u.start_date ? isoDate(u.start_date) : ''} /></div>
+          <div className="field"><label>תאריך לידה</label><DateField name="birthday" defaultValue={u.birthday ? isoDate(u.birthday) : ''} /></div>
+          <div className="field"><label>תאריך תחילת עבודה</label><DateField name="start_date" defaultValue={u.start_date ? isoDate(u.start_date) : ''} /></div>
         </div>
       </div>
 
       <div className="card">
         <div className="card-title"><h2>שעות עבודה ושכר</h2></div>
         <div className="form-grid">
-          <div className="field"><label>שעת התחלה</label><input className="input" type="time" name="shift_start" defaultValue={t(u.shift_start)} /></div>
-          <div className="field"><label>שעת סיום</label><input className="input" type="time" name="shift_end" defaultValue={t(u.shift_end)} /></div>
+          <div className="field"><label>שעת התחלה</label><TimeField name="shift_start" defaultValue={t(u.shift_start)} /></div>
+          <div className="field"><label>שעת סיום</label><TimeField name="shift_end" defaultValue={t(u.shift_end)} /></div>
           <div className="field"><label>תקן שעות ליום (מעליו — שעות נוספות)</label><input className="input" type="number" step="0.1" min="1" max="24" name="daily_hours" defaultValue={u.daily_hours ?? 8.6} /></div>
           <div className="field"><label>תעריף לשעה (₪)</label><input className="input" type="number" step="0.01" min="0" name="hourly_rate" defaultValue={u.hourly_rate ?? 0} /></div>
           <div className="field full"><label>ימי עבודה</label>

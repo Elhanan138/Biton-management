@@ -17,7 +17,8 @@ export default function NotifyPreview({ title, body = '', link = '/', recipients
       const el = form?.elements?.[k];
       let v = el ? (el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : el.value) : '';
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) v = v.split('-').reverse().join('/');
-      if (/^\d{4}-\d{2}$/.test(v)) v = v.split('-').reverse().join('/');
+      if (/^\d{4}-\d{2}$/.test(v)) v = `${['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'][Number(v.slice(5)) - 1]} ${v.slice(0, 4)}`;
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) v = `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)} ${v.slice(11)}`;
       return v || `[${k}]`;
     });
     const color = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#167a4a';
