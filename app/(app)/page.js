@@ -13,6 +13,7 @@ import TaskPanel from '@/components/TaskPanel';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import FileView from '@/components/FileView';
 import Donut from '@/components/Donut';
 
 // דף הפורטל — ווידג'טים בהתאמה אישית (בהשראת "דף הבית" של Blossom PM)
@@ -156,10 +157,10 @@ export default async function Portal({ searchParams }) {
     docs: (w) => (
       <Shell key={w.id} w={w} icon="folder" href="/documents">
         {docs.length === 0 ? <Empty>אין מסמכים</Empty> : docs.slice(0, w.limit).map((d) => (
-          <a key={d.id} href={`/api/files/document/${d.id}`} className="list-row">
+          <FileView key={d.id} src={`/api/files/document/${d.id}`} name={d.title} mime={d.mime} className="list-row" style={{ width: '100%' }}>
             <span className="row" style={{ gap: 8, minWidth: 0 }}><Icon name="file" size={15} />{d.title}<span className="sub">· {d.category}</span></span>
             <span className="sub" style={{ fontSize: 12 }}>{fmtRelative(d.created_at)}</span>
-          </a>
+          </FileView>
         ))}
       </Shell>
     ),

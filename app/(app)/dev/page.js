@@ -12,6 +12,7 @@ import QuickUpload from '@/components/QuickUpload';
 import Submit from '@/components/Submit';
 import Donut from '@/components/Donut';
 import Icon from '@/components/Icon';
+import FileView from '@/components/FileView';
 
 // פיתוח ושיפורים — מרכז פריטי פיתוח למנהל מוצר (בהשראת התמיכה ב-Blossom, ללא SLA)
 export default async function DevPage({ searchParams }) {
@@ -125,7 +126,7 @@ async function DevPanel({ id, self, close }) {
   if (!t) return null;
   const [comments, files] = await Promise.all([
     q(`select c.*, u.full_name from dev_item_comments c left join users u on u.id = c.user_id where c.item_id = $1 order by c.created_at`, [id]),
-    q(`select id, name, size from dev_item_files where item_id = $1 order by id`, [id]),
+    q(`select id, name, mime, size from dev_item_files where item_id = $1 order by id`, [id]),
   ]);
   const H = () => <><input type="hidden" name="id" value={t.id} /><input type="hidden" name="back" value={self} /></>;
   const stepIdx = DEV_STEPS.findIndex(([k]) => k === t.status);
@@ -169,7 +170,7 @@ async function DevPanel({ id, self, close }) {
         {files.length > 0 && (
           <section className="sheet-sec"><h3><Icon name="clip" size={15} /> קבצים</h3>
             <div className="dev-files">{files.map((x) => (
-              <span key={x.id} className="dev-file"><a href={`/api/files/dev/${x.id}?view=1`} target="_blank"><Icon name="file" size={14} />{x.name}</a>
+              <span key={x.id} className="dev-file"><FileView src={`/api/files/dev/${x.id}`} name={x.name} mime={x.mime} className="row" style={{ gap: 4 }}><Icon name="file" size={14} />{x.name}</FileView>
                 <form action={devFileAction}><H /><input type="hidden" name="delete" value={x.id} /><Submit className="icon-btn" title="מחיקה" confirm="למחוק את הקובץ?"><Icon name="x" size={12} /></Submit></form></span>))}</div>
           </section>
         )}

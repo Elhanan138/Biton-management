@@ -7,6 +7,7 @@ import { uploadPayslipAction, deletePayslipAction } from '@/app/actions/org';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import FileView from '@/components/FileView';
 import NotifyPreview from '@/components/NotifyPreview';
 
 export default async function PayslipsPage({ searchParams }) {
@@ -14,7 +15,7 @@ export default async function PayslipsPage({ searchParams }) {
   const me = await requireUser();
   const isAdmin = me.role === 'admin';
   const rows = await q(
-    `select p.id, p.user_id, p.period, p.name, p.size, p.created_at, u.full_name
+    `select p.id, p.user_id, p.period, p.name, p.mime, p.size, p.created_at, u.full_name
      from payslips p join users u on u.id = p.user_id
      where ($1 or p.user_id = $2) order by p.period desc, u.full_name`,
     [isAdmin, me.id]
@@ -45,10 +46,10 @@ export default async function PayslipsPage({ searchParams }) {
           <div className="card-title"><h2>{monthLabel(p)}</h2></div>
           {rows.filter((r) => r.period === p).map((r) => (
             <div key={r.id} className="list-row">
-              <a href={`/api/files/payslip/${r.id}?view=1`} target="_blank" rel="noreferrer" className="row" style={{ gap: 10 }}>
+              <FileView src={`/api/files/payslip/${r.id}`} name={r.name || `תלוש ${monthLabel(p)}`} mime={r.mime} className="row" style={{ gap: 10 }}>
                 {isAdmin ? <span className="avatar">{initials(r.full_name)}</span> : <span className="avatar" style={{ borderRadius: 8 }}><Icon name="wallet" size={16} /></span>}
                 <span><span style={{ fontWeight: 500 }}>{isAdmin ? r.full_name : `תלוש ${monthLabel(p)}`}</span><div className="sub" style={{ fontSize: 12.5 }}>{fileSize(r.size)} · הועלה {fmtDate(r.created_at)}</div></span>
-              </a>
+              </FileView>
               <span className="row" style={{ gap: 2 }}>
                 <a className="icon-btn" href={`/api/files/payslip/${r.id}`} aria-label="הורדה"><Icon name="download" size={16} /></a>
                 {isAdmin && <form action={deletePayslipAction}><input type="hidden" name="id" value={r.id} /><Submit className="icon-btn" confirm="למחוק את התלוש?" title="מחיקה"><Icon name="trash" size={16} /></Submit></form>}

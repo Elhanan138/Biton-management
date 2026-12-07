@@ -381,3 +381,42 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
   .lg1-form { align-items: flex-start; padding: 26px 20px 32px; margin-top: -36px; border-radius: 26px 26px 0 0; background: var(--card); position: relative; box-shadow: 0 -10px 30px rgb(0 0 0 / .12); }
   .lg1-form h2 { font-size: 22px !important; }
 }
+
+/* צפייה במסמכים */
+.fv-trigger { all: unset; cursor: pointer; box-sizing: border-box; }
+.fv-trigger:focus-visible { outline: 2px solid var(--primary); border-radius: 6px; }
+.fv { position: fixed; inset: 0; z-index: 300; background: rgb(15 23 42 / .6); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 20px; animation: toast-in .18s ease-out; }
+.fv-win { width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .35); }
+.fv-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.fv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+.fv-body { flex: 1; overflow: auto; background: color-mix(in srgb, var(--muted) 60%, var(--card)); }
+.fv-msg { height: 100%; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted-fg); text-align: center; padding: 20px; }
+.spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--muted); border-top-color: var(--primary); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.fv-pdf { padding: 8px; display: flex; flex-direction: column; align-items: center; }
+.fv-tools { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 4px 8px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
+.fv-page { margin: 0 auto 10px; box-shadow: 0 2px 10px rgb(0 0 0 / .12); }
+.fv-center { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.fv-img { max-width: 100%; max-height: 85vh; object-fit: contain; border-radius: 6px; }
+.fv-text { margin: 0; padding: 16px; white-space: pre-wrap; font-size: 13.5px; background: var(--card); min-height: 100%; }
+.fv-docx { padding: 8px 0; }
+.fv-docx .docx-wrapper { background: transparent !important; padding: 12px !important; }
+.fv-docx .docx-wrapper > section.docx { box-shadow: 0 2px 10px rgb(0 0 0 / .12); margin-bottom: 12px !important; max-width: 100%; }
+.fv-xlsx { background: var(--card); min-height: 100%; }
+.fv-table td { white-space: nowrap; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border); }
+@media (max-width: 640px) {
+  .fv { padding: 0; }
+  .fv-win { height: 100%; border-radius: 0; }
+  .hide-sm { display: none; }
+}
+
+/* חלונות קופצים במובייל: גיליון תחתון במקום פופאובר שנחתך */
+@media (max-width: 640px) {
+  .hd-pop[open] > summary::before { content: ''; position: fixed; inset: 0; z-index: 250; background: rgb(15 23 42 / .45); cursor: default; }
+  .hd-pop-body, .list-head .hd-pop-body { position: fixed; top: auto; bottom: 0; left: 0; right: 0; inset-inline: 0; width: auto; max-height: 82vh; overflow-y: auto; z-index: 260; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px rgb(0 0 0 / .25); animation: sheet-up .22s ease-out; }
+  .hd-pop-body::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--border); margin: -6px auto 12px; }
+  .hd-pop-body .input, .hd-pop-body select { font-size: 16px; }
+  .sheet-head { flex-wrap: wrap; row-gap: 6px; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.fv-docx .docx-wrapper > section.docx { min-width: min(560px, 100%); min-height: 300px; height: auto !important; overflow-x: auto; }

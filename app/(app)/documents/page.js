@@ -6,6 +6,7 @@ import { uploadDocumentAction, deleteDocumentAction } from '@/app/actions/org';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import FileView from '@/components/FileView';
 import NotifyPreview from '@/components/NotifyPreview';
 
 export default async function DocumentsPage({ searchParams }) {
@@ -14,7 +15,6 @@ export default async function DocumentsPage({ searchParams }) {
   const isAdmin = me.role === 'admin';
   const docs = await q(`select id, category, title, name, mime, size, created_at from documents order by category, title`);
   const cats = [...new Set(docs.map((d) => d.category))];
-  const viewable = (m) => /^(application\/pdf|image\/(png|jpeg|webp|gif))$/.test(m);
   return (
     <>
       <Flash sp={sp} />
@@ -38,10 +38,10 @@ export default async function DocumentsPage({ searchParams }) {
           <div className="card-title"><h2>{c}</h2></div>
           {docs.filter((d) => d.category === c).map((d) => (
             <div key={d.id} className="list-row">
-              <a href={`/api/files/document/${d.id}${viewable(d.mime) ? '?view=1' : ''}`} target={viewable(d.mime) ? '_blank' : undefined} rel="noreferrer" className="row" style={{ gap: 10 }}>
+              <FileView src={`/api/files/document/${d.id}`} name={d.name || d.title} mime={d.mime} className="row" style={{ gap: 10 }}>
                 <span className="avatar" style={{ borderRadius: 8 }}><Icon name="file" size={16} /></span>
                 <span><span style={{ fontWeight: 500 }}>{d.title}</span><div className="sub" style={{ fontSize: 12.5 }}>{d.name} · {fileSize(d.size)} · {fmtDate(d.created_at)}</div></span>
-              </a>
+              </FileView>
               <span className="row" style={{ gap: 2 }}>
                 <a className="icon-btn" href={`/api/files/document/${d.id}`} aria-label="הורדה"><Icon name="download" size={16} /></a>
                 {isAdmin && <form action={deleteDocumentAction}><input type="hidden" name="id" value={d.id} /><Submit className="icon-btn" confirm="למחוק את המסמך?" title="מחיקה"><Icon name="trash" size={16} /></Submit></form>}

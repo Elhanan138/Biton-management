@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import QuickUpload from './QuickUpload';
+import FileView from './FileView';
 import { DateField, DateTimeField } from './DateTime';
 import { q } from '@/lib/db';
 import { getVisibleTask, subordinateIds, visibleTopicsSql } from '@/lib/tasks';
@@ -34,7 +35,7 @@ export default async function TaskPanel({ me, id, self, close, isNew }) {
   const canAssign = isAdmin || (canEditAll && team.length > 0);
   const [comments, files, topics, users, reminders] = await Promise.all([
     q(`select c.*, u.full_name from task_comments c left join users u on u.id = c.user_id where c.task_id = $1 order by c.created_at`, [t.id]),
-    q(`select id, name, size, uploaded_by, created_at from task_attachments where task_id = $1 order by created_at`, [t.id]),
+    q(`select id, name, mime, size, uploaded_by, created_at from task_attachments where task_id = $1 order by created_at`, [t.id]),
     q(`select tp.id, tp.name, tp.color from topics tp where ${visibleTopicsSql(me)} order by tp.sort, tp.name`, [me.id]),
     q(`select id, full_name from users where active order by full_name`),
     q(`select r.*, u.full_name from task_reminders r join users u on u.id = r.user_id
@@ -66,7 +67,8 @@ export default async function TaskPanel({ me, id, self, close, isNew }) {
                 {files.length === 0 && <div className="sub" style={{ fontSize: 13, padding: '6px 0' }}>אין קבצים עדיין</div>}
                 {files.map((f) => (
                   <div key={f.id} className="check-item">
-                    <a href={`/api/files/task/${f.id}`} className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}><Icon name="file" size={15} />{f.name}<span className="sub">· {fileSize(f.size)}</span></a>
+                    <FileView src={`/api/files/task/${f.id}`} name={f.name} mime={f.mime} className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}><Icon name="file" size={15} />{f.name}<span className="sub">· {fileSize(f.size)}</span></FileView>
+                    <a className="icon-btn" href={`/api/files/task/${f.id}`} title="הורדה"><Icon name="download" size={14} /></a>
                     {(isAdmin || f.uploaded_by === me.id) && <form action={deleteAttachmentAction}><input type="hidden" name="id" value={f.id} /><H />
                       <Submit className="icon-btn" confirm="למחוק את הקובץ?" title="מחיקה"><Icon name="trash" size={14} /></Submit></form>}
                   </div>
