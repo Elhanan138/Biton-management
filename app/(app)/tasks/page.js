@@ -91,7 +91,7 @@ export default async function TasksPage({ searchParams }) {
   const openIn = (pred) => all.filter((t) => t.status !== 'done' && pred(t)).length;
   const topicById = Object.fromEntries(topics.map((t) => [t.id, t]));
   const current = f.list === 'none' ? { name: 'ללא רשימה' } : topicById[f.list];
-  const canManage = (tp) => tp && (isAdmin || tp.owner_id === me.id);
+  const canManage = (tp) => tp?.id && (isAdmin || tp.owner_id === me.id);
   const mine = topics.filter((t) => t.owner_id === me.id || (!t.owner_id));
   const shared = topics.filter((t) => t.owner_id && t.owner_id !== me.id);
   const statusName = Object.fromEntries(STATUS_FILTERS);
