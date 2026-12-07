@@ -10,7 +10,7 @@ const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 const COLORS = ['neutral', 'primary', 'info', 'warning', 'destructive'];
 const DONE_SQL = `completed_at = case when status = 'done' then coalesce(completed_at, now()) else null end`;
-const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); return b.startsWith('/tasks') && !b.startsWith('//') ? b : fallback; };
+const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); return (b === '/' || b.startsWith('/?') || b.startsWith('/tasks')) && !b.startsWith('//') ? b : fallback; };
 
 async function notifyStatus(me, t, status) {
   const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);

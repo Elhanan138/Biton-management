@@ -219,3 +219,29 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .file-in input { position: absolute; opacity: 0; width: 1px; height: 1px; bottom: 0; inset-inline-start: 30px; }
 .file-in .file-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .file-in:focus-within .btn { box-shadow: 0 0 0 3px var(--primary-muted); }
+.settings-head { margin-bottom: 16px; }
+.settings-head h1 { margin: 0 0 10px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs a { padding: 8px 14px; font-size: 14px; color: var(--muted-fg); border-bottom: 2px solid transparent; white-space: nowrap; margin-bottom: -1px; }
+.tabs a:hover { color: var(--foreground); }
+.tabs a.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+
+/* פורטל */
+.portal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.portal-grid > .w-full { grid-column: 1 / -1; }
+.portal-grid > .card { margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpis .kpi { display: block; color: inherit; }
+.kpis .kpi:hover { border-color: var(--primary); }
+.updates { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.update { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.update.pinned { border-color: var(--primary); background: var(--primary-muted); }
+.update p { margin: 4px 0 0; font-size: 13.5px; white-space: pre-wrap; color: var(--muted-fg); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.att-ic { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--muted); color: var(--muted-fg); flex-shrink: 0; }
+.att-ic.danger { background: var(--destructive-muted); color: var(--destructive); } .att-ic.warning { background: var(--warning-muted); color: var(--warning); }
+.quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.quick-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; border: 1px solid var(--border); border-radius: 12px; font-size: 13.5px; text-align: center; color: var(--foreground); }
+.quick-tile:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-muted); }
+.cust-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.cust-row:last-of-type { border-bottom: none; }
+@media (max-width: 860px) { .portal-grid { grid-template-columns: 1fr; } }

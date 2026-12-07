@@ -2,8 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
-import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
-import { monthLabel } from '@/lib/util';
+import { goBack, audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
+import { monthLabel, todayIso } from '@/lib/util';
 
 /* ---------- מסמכים ונהלים ---------- */
 export async function uploadDocumentAction(fd) {
@@ -69,18 +69,31 @@ export async function deletePayslipAction(fd) {
 /* ---------- אירועים ---------- */
 export async function createEventAction(fd) {
   const me = await requireAdmin();
+  const kind = fd.get('kind') === 'update' ? 'update' : 'event';
   const title = str(fd, 'title', 200);
-  const date = str(fd, 'event_date', 10);
-  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) back('/events', { err: 'יש למלא כותרת ותאריך' });
-  const e = await one(`insert into events (title, event_date, description, created_by) values ($1,$2,$3,$4) returning id`,
-    [title, date, str(fd, 'description', 1000) || null, me.id]);
-  await audit(me.id, 'create', 'event', e.id, null, { title, date });
+  const date = str(fd, 'event_date', 10) || (kind === 'update' ? todayIso() : '');
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) goBack(fd, '/admin/events', { err: 'יש למלא כותרת ותאריך' });
+  const desc = str(fd, 'description', 2000) || null;
+  const e = await one(`insert into events (title, event_date, description, kind, pinned, created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
+    [title, date, desc, kind, fd.get('pinned') === 'on', me.id]);
+  await audit(me.id, 'create', 'event', e.id, null, { title, date, kind });
   if (fd.get('notify') === 'on') {
     const all = (await q(`select id from users where active and id <> $1`, [me.id])).map((r) => r.id);
-    await notify(all, { title: `אירוע חדש: ${title}`, body: `${date.split('-').reverse().join('/')}${fd.get('description') ? '\n' + str(fd, 'description', 1000) : ''}`, link: '/events' });
+    await notify(all, kind === 'update'
+      ? { title: `עדכון: ${title}`, body: desc || '', link: '/' }
+      : { title: `אירוע חדש: ${title}`, body: `${date.split('-').reverse().join('/')}${desc ? '\n' + desc : ''}`, link: '/' });
   }
   revalidatePath('/', 'layout');
-  back('/events', { msg: 'האירוע נוסף' });
+  goBack(fd, '/admin/events', { msg: kind === 'update' ? 'העדכון פורסם' : 'האירוע נוסף' });
+}
+
+export async function togglePinAction(fd) {
+  const me = await requireAdmin();
+  const id = intOrNull(fd.get('id'));
+  await q(`update events set pinned = not pinned where id = $1`, [id]);
+  await audit(me.id, 'pin', 'event', id, null, null);
+  revalidatePath('/', 'layout');
+  goBack(fd, '/admin/events');
 }
 
 export async function deleteEventAction(fd) {
@@ -89,7 +102,7 @@ export async function deleteEventAction(fd) {
   const e = await one(`delete from events where id = $1 returning title, event_date`, [id]);
   if (e) await audit(me.id, 'delete', 'event', id, e, null);
   revalidatePath('/', 'layout');
-  back('/events', { msg: 'האירוע נמחק' });
+  goBack(fd, '/admin/events', { msg: 'האירוע נמחק' });
 }
 
 /* ---------- קליטת עובד ---------- */
@@ -101,14 +114,14 @@ export async function toggleOnboardingAction(fd) {
   else await q(`insert into onboarding_progress (user_id, item_id) select $1, id from onboarding_items where id = $2 and active on conflict do nothing`, [me.id, item]);
   await audit(me.id, exists ? 'uncheck' : 'check', 'onboarding', item);
   revalidatePath('/', 'layout');
-  back('/onboarding');
+  goBack(fd, '/');
 }
 
 export async function saveOnboardingItemAction(fd) {
   const me = await requireAdmin();
   const id = intOrNull(fd.get('id'));
   const title = str(fd, 'title', 200);
-  if (!title) back('/onboarding', { err: 'חסרה כותרת' });
+  if (!title) goBack(fd, '/admin/onboarding', { err: 'חסרה כותרת' });
   const description = str(fd, 'description', 1000) || null;
   if (id) {
     await q(`update onboarding_items set title = $1, description = $2 where id = $3`, [title, description, id]);
@@ -118,7 +131,7 @@ export async function saveOnboardingItemAction(fd) {
     await audit(me.id, 'create', 'onboarding_item', r.id, null, { title });
   }
   revalidatePath('/', 'layout');
-  back('/onboarding', { msg: 'נשמר' });
+  goBack(fd, '/admin/onboarding', { msg: 'נשמר' });
 }
 
 export async function deleteOnboardingItemAction(fd) {
@@ -127,7 +140,7 @@ export async function deleteOnboardingItemAction(fd) {
   const r = await one(`delete from onboarding_items where id = $1 returning title`, [id]);
   if (r) await audit(me.id, 'delete', 'onboarding_item', id, r, null);
   revalidatePath('/', 'layout');
-  back('/onboarding', { msg: 'הפריט נמחק' });
+  goBack(fd, '/admin/onboarding', { msg: 'הפריט נמחק' });
 }
 
 /* ---------- התראות ---------- */

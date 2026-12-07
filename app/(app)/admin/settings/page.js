@@ -1,4 +1,5 @@
 import { requireAdmin } from '@/lib/auth';
+import SettingsTabs from '@/components/SettingsTabs';
 import { getSettings } from '@/lib/server';
 import { saveSettingsAction } from '@/app/actions/admin';
 import Flash from '@/components/Flash';
@@ -11,7 +12,8 @@ export default async function SettingsPage({ searchParams }) {
   return (
     <>
       <Flash sp={sp} />
-      <div className="page-head"><div><h1>הגדרות שכר <span className="chip chip-primary" style={{ verticalAlign: 'middle' }}>אדמין</span></h1>
+      <SettingsTabs active="/admin/settings" />
+      <div className="page-head"><div>
         <div className="sub">חישוב שעות נוספות בדוח החודשי. תקן השעות היומי מוגדר לכל עובד בכרטיס שלו.</div></div></div>
       <form action={saveSettingsAction} className="card">
         <div className="form-grid">

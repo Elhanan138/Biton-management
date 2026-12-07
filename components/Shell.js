@@ -4,8 +4,8 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Icon from './Icon';
 
-function isActive(path, href) {
-  return href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+function isActive(path, href, match = []) {
+  return [href, ...match].some((h) => (h === '/' ? path === '/' : path === h || path.startsWith(h + '/')));
 }
 
 export default function Shell({ user, org, logoUrl, groups, unread, children, logoutAction }) {
@@ -32,7 +32,7 @@ export default function Shell({ user, org, logoUrl, groups, unread, children, lo
             <div key={g.title || 'main'}>
               {g.title && <div className="nav-group">{g.title}</div>}
               {g.items.map((it) => (
-                <Link key={it.href} href={it.href} className={isActive(path, it.href) ? 'active' : ''}>
+                <Link key={it.href} href={it.href} className={isActive(path, it.href, it.match) ? 'active' : ''}>
                   <Icon name={it.icon} />
                   <span style={{ flex: 1 }}>{it.label}</span>
                   {it.count > 0 && <span className="chip chip-danger" style={{ padding: '0 7px' }}>{it.count}</span>}
@@ -68,7 +68,7 @@ export default function Shell({ user, org, logoUrl, groups, unread, children, lo
       </div>
       <nav className="bottomnav">
         {bottom.map((it) => (
-          <Link key={it.href} href={it.href} className={isActive(path, it.href) ? 'active' : ''}>
+          <Link key={it.href} href={it.href} className={isActive(path, it.href, it.match) ? 'active' : ''}>
             <Icon name={it.icon} size={21} />{it.label}
           </Link>
         ))}

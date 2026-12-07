@@ -22,7 +22,7 @@ export default async function AppLayout({ children }) {
   const groups = [
     {
       items: [
-        { href: '/', label: 'בית', icon: 'home' },
+        { href: '/', label: 'פורטל', icon: 'home' },
         { href: '/attendance', label: 'הנוכחות שלי', icon: 'clock' },
         { href: '/requests', label: isAdmin ? 'בקשות תיקון' : 'הבקשות שלי', icon: 'inbox', count: isAdmin ? counts.pending : 0 },
         { href: '/tasks', label: 'משימות', icon: 'tasks' },
@@ -33,8 +33,6 @@ export default async function AppLayout({ children }) {
       items: [
         { href: '/documents', label: 'מסמכים ונהלים', icon: 'folder' },
         { href: '/payslips', label: 'תלושי שכר', icon: 'wallet' },
-        { href: '/events', label: 'ימי הולדת ואירועים', icon: 'cake' },
-        { href: '/onboarding', label: 'קליטת עובד', icon: 'checklist' },
       ],
     },
   ];
@@ -46,9 +44,7 @@ export default async function AppLayout({ children }) {
         { href: '/admin/reports', label: 'דוחות שעות ושכר', icon: 'chart' },
         { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
         { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },
-        { href: '/admin/theme', label: 'ערכת נושא', icon: 'palette' },
-        { href: '/admin/settings', label: 'הגדרות שכר', icon: 'settings' },
-        { href: '/admin/audit', label: 'יומן שינויים', icon: 'history' },
+        { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] },
       ],
     });
   }

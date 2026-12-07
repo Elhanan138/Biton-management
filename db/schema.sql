@@ -211,3 +211,8 @@ create table if not exists task_reminders (
   created_at timestamptz not null default now()
 );
 create index if not exists reminders_due on task_reminders(remind_at) where sent_at is null;
+
+-- פורטל: עדכונים (לצד אירועים), הצמדה, ופריסת ווידג'טים אישית
+alter table events add column if not exists kind text not null default 'event';
+alter table events add column if not exists pinned boolean not null default false;
+alter table users add column if not exists portal_layout jsonb;

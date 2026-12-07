@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import SettingsTabs from '@/components/SettingsTabs';
 import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { fmtDateTime } from '@/lib/util';
@@ -43,7 +44,8 @@ export default async function AuditPage({ searchParams }) {
   );
   return (
     <>
-      <div className="page-head"><div><h1>יומן שינויים <span className="chip chip-primary" style={{ verticalAlign: 'middle' }}>אדמין</span></h1>
+      <SettingsTabs active="/admin/audit" />
+      <div className="page-head"><div>
         <div className="sub">כל פעולה במערכת — מי, מה ומתי, כולל ערך לפני ואחרי</div></div>
         <form className="row" style={{ gap: 6 }}>
           <select className="input" name="entity" defaultValue={entity || ''} style={{ width: 160 }}>

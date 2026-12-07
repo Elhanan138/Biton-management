@@ -1,4 +1,5 @@
 import { requireAdmin } from '@/lib/auth';
+import SettingsTabs from '@/components/SettingsTabs';
 import { getSettings } from '@/lib/server';
 import { saveThemeAction, resetThemeAction } from '@/app/actions/admin';
 import ThemeEditor from '@/components/ThemeEditor';
@@ -12,7 +13,8 @@ export default async function ThemePage({ searchParams }) {
   return (
     <>
       <Flash sp={sp} />
-      <div className="page-head"><div><h1>ערכת נושא <span className="chip chip-primary" style={{ verticalAlign: 'middle' }}>אדמין</span></h1>
+      <SettingsTabs active="/admin/theme" />
+      <div className="page-head"><div>
         <div className="sub">לוגו, שם וצבעים — חלים על כל המערכת</div></div></div>
       <ThemeEditor
         key={`${s.primary_h}-${s.primary_s}-${s.primary_l}-${v}`}
