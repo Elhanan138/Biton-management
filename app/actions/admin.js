@@ -76,6 +76,7 @@ export async function updateUserAction(fd) {
   const id = Number(fd.get('id'));
   const before = await one(`select * from users where id = $1`, [id]);
   if (!before) back('/admin/users', { err: 'עובד לא נמצא' });
+  if (before.is_superadmin && !me.is_superadmin) back(`/admin/users/${id}`, { err: 'לא ניתן לערוך מנהל מוצר' });
   const f = userFields(fd);
   const active = fd.get('active') === 'on';
   const ret = `/admin/users/${id}`;
@@ -110,6 +111,7 @@ export async function resetPasswordAction(fd) {
   let password = String(fd.get('password') || '');
   if (!password) password = randomBytes(6).toString('base64url') + randomBytes(2).toString('hex');
   if (password.length < 8) back(`/admin/users/${id}`, { err: 'סיסמה — 8 תווים לפחות' });
+  if (!me.is_superadmin && (await one(`select is_superadmin from users where id = $1`, [id]))?.is_superadmin) back(`/admin/users/${id}`, { err: 'לא ניתן לאפס סיסמה למנהל מוצר' });
   const u = await one(`update users set password_hash = $1, session_version = session_version + 1 where id = $2 returning id, email, full_name, session_version`, [await hashPassword(password), id]);
   if (!u) back('/admin/users', { err: 'עובד לא נמצא' });
   await audit(me.id, 'reset_password', 'user', id);

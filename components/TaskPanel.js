@@ -20,7 +20,7 @@ function renderBody(body, names) {
 }
 
 // חלון משימה נפתח (בסגנון Blossom PM): שמירה אוטומטית, צ׳קליסט, קבצים ותגובות
-export default async function TaskPanel({ me, id, self, close }) {
+export default async function TaskPanel({ me, id, self, close, isNew }) {
   const t = await getVisibleTask(me, id);
   if (!t) {
     return (
@@ -119,7 +119,7 @@ export default async function TaskPanel({ me, id, self, close }) {
         <form action={updateTaskAction} className="stack" style={{ gap: 12 }}>
           <input type="hidden" name="id" value={t.id} /><H />
           {canEditAll
-            ? <AutoInput className="sheet-title" name="title" defaultValue={t.title} required aria-label="כותרת המשימה" placeholder="כותרת המשימה" />
+            ? <AutoInput className="sheet-title" name="title" defaultValue={t.title} autoFocus={!!isNew} selectAll={!!isNew} required aria-label="כותרת המשימה" placeholder="כותרת המשימה" />
             : <h2 className="sheet-title" style={{ border: 'none' }}>{t.title}</h2>}
           <div className="sheet-props">
             <label>סטטוס</label>

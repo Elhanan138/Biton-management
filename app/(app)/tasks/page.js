@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { DateField } from '@/components/DateTime';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { taskScope, subordinateIds, visibleTopicsSql } from '@/lib/tasks';
@@ -12,7 +11,6 @@ import Icon from '@/components/Icon';
 import AutoSelect from '@/components/AutoSelect';
 import TaskPanel from '@/components/TaskPanel';
 import KanbanDnD from '@/components/KanbanDnD';
-import NotifyPreview from '@/components/NotifyPreview';
 
 const STATUS_FILTERS = [['active', 'פעילות'], ['all', 'הכל'], ...Object.entries(STATUS_LABEL)];
 
@@ -138,25 +136,12 @@ export default async function TasksPage({ searchParams }) {
           <h1>{current ? current.name : 'משימות'}</h1>
           <div className="sub">{isAdmin ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
         </div>
-        <details className="inline" style={{ position: 'relative' }}>
-          <summary className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</summary>
-          <form action={createTaskAction} className="card" style={{ marginTop: 8, width: 'min(520px, 92vw)', position: 'absolute', insetInlineEnd: 0, top: '100%', zIndex: 15 }}>
-            <input type="hidden" name="back" value={listUrl} />
-            <div className="form-grid">
-              <div className="field full"><label>כותרת</label><input className="input" name="title" required /></div>
-              <div className="field"><label>רשימה</label>
-                <select className="input" name="topic_id" defaultValue={topicById[f.list] ? f.list : ''}><option value="">ללא רשימה</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
-              {canPick && <div className="field"><label>אחראי</label>
-                <select className="input" name="assignee_id" defaultValue=""><option value="">ללא</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>}
-              <div className="field"><label>תאריך יעד</label><DateField name="due_date" placeholder="ללא תאריך יעד" /></div>
-              {canPick && <div className="field full sub row" style={{ fontSize: 12.5, gap: 4 }}><NotifyPreview title="משימה חדשה: {title}" body={`הוקצתה לך ע״י ${me.full_name}`} link="/tasks" recipients="{assignee_id}" />האחראי יקבל התראה ומייל</div>}
-              <div className="field"><label>עדיפות</label>
-                <select className="input" name="priority" defaultValue="medium">{Object.entries(PRIORITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-              <div className="field full"><label>תיאור</label><textarea className="input" name="description" /></div>
-            </div>
-            <div style={{ marginTop: 10 }}><Submit>יצירה</Submit></div>
-          </form>
-        </details>
+        <form action={createTaskAction}>
+          <input type="hidden" name="blank" value="1" /><input type="hidden" name="back" value={listUrl} />
+          {topicById[f.list] && <input type="hidden" name="topic_id" value={f.list} />}
+          {f.who && <input type="hidden" name="assignee_id" value={f.who} />}
+          <Submit className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</Submit>
+        </form>
       </div>
 
       <div className="tasks-layout">
@@ -315,7 +300,7 @@ export default async function TasksPage({ searchParams }) {
           )}
         </div>
       </div>
-      {f.task && <TaskPanel me={me} id={Number(f.task)} self={here} close={listUrl} />}
+      {f.task && <TaskPanel me={me} id={Number(f.task)} self={here} close={listUrl} isNew={sp.new === '1'} />}
     </>
   );
 }

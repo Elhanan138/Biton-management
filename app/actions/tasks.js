@@ -57,7 +57,8 @@ const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 export async function createTaskAction(fd) {
   const me = await requireUser();
   const isAdmin = me.role === 'admin';
-  const title = str(fd, 'title', 200);
+  const blank = fd.get('blank') === '1';
+  const title = str(fd, 'title', 200) || (blank ? 'משימה חדשה' : '');
   if (!title) back('/tasks', { err: 'חסרה כותרת למשימה' });
   let assignee = intOrNull(fd.get('assignee_id'));
   if (!isAdmin) { const team = await subordinateIds(me.id); if (!assignee || !team.includes(assignee)) assignee = me.id; }
@@ -78,7 +79,7 @@ export async function createTaskAction(fd) {
     await notify([assignee], { title: `משימה חדשה: ${title}`, body: `הוקצתה לך ע״י ${me.full_name}`, link: `/tasks/${t.id}` });
   }
   revalidatePath('/', 'layout');
-  const u = new URL(backTo(fd, '/tasks'), 'http://x'); u.searchParams.set('task', t.id);
+  const u = new URL(backTo(fd, '/tasks'), 'http://x'); u.searchParams.set('task', t.id); if (blank) u.searchParams.set('new', '1');
   back(u.pathname + u.search, { msg: 'המשימה נוצרה' });
 }
 

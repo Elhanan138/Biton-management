@@ -323,3 +323,30 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .subnav-menu a.on { color: var(--primary); font-weight: 600; }
 .subnav-menu a .ok { margin-inline-start: auto; color: var(--primary); }
 @media (max-width: 768px) { .subnav-tabs { display: none; } .subnav-dd { display: block; } }
+.imp-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border-radius: 12px; background: var(--warning-muted); color: var(--warning); font-size: 14px; }
+.imp-bar span { flex: 1; color: var(--foreground); }
+
+/* פיתוח ושיפורים */
+.dev-top { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; align-items: stretch; }
+.kpi-on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-muted); }
+.dev-row { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; }
+.dev-row:hover, .dev-row.on { background: var(--muted); }
+.dev-ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; }
+.kcol .dev-row { background: var(--card); border: 1px solid var(--border); margin-top: 8px; flex-wrap: wrap; }
+.dev-new { margin-bottom: 14px; }
+.dev-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.dev-kind input { position: absolute; opacity: 0; }
+.dev-kind span { display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; }
+.dev-kind input:checked + span { border-color: var(--primary); background: var(--primary-muted); }
+.dev-kind input:focus-visible + span { outline: 2px solid var(--primary); }
+.stepper { display: flex; gap: 4px; margin: 4px 0 14px; }
+.stepper .step { flex: 1; }
+.stepper .step button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--muted-fg); border-top: 3px solid var(--muted); }
+.stepper .step.past button, .stepper .step.cur button { border-top-color: var(--primary); color: var(--foreground); }
+.stepper .step.cur button { font-weight: 600; color: var(--primary); }
+.step-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--muted); font-size: 11px; font-weight: 600; }
+.step.past .step-dot, .step.cur .step-dot { background: var(--primary); color: #fff; }
+.stepper.frozen { opacity: .5; }
+.dev-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.dev-file { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; }
+.dev-file a { display: inline-flex; align-items: center; gap: 4px; }

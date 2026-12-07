@@ -4,6 +4,8 @@ import { getSettings, deliverDueReminders } from '@/lib/server';
 import { one } from '@/lib/db';
 import { initials, ROLE_LABEL } from '@/lib/util';
 import { logoutAction } from '../actions/auth';
+import { stopImpersonationAction } from '../actions/impersonate';
+import Icon from '@/components/Icon';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +46,7 @@ export default async function AppLayout({ children }) {
         { href: '/admin/reports', label: 'דוחות שעות ושכר', icon: 'chart' },
         { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
         { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },
+        ...(me.is_superadmin ? [{ href: '/dev', label: 'פיתוח ושיפורים', icon: 'code' }] : []),
         { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] },
       ],
     });
@@ -51,13 +54,19 @@ export default async function AppLayout({ children }) {
   const v = s.logo_updated_at ? new Date(s.logo_updated_at).getTime() : 0;
   return (
     <Shell
-      user={{ name: me.full_name, initials: initials(me.full_name), roleLabel: me.job_title || ROLE_LABEL[me.role] }}
+      user={{ name: me.full_name, initials: initials(me.full_name), roleLabel: me.is_superadmin ? 'מנהל מוצר' : me.job_title || ROLE_LABEL[me.role] }}
       org={s.org_name}
       logoUrl={s.has_logo ? `/api/theme/logo?v=${v}` : null}
       groups={groups}
       unread={counts.unread}
       logoutAction={logoutAction}
     >
+      {me.impersonator && (
+        <form action={stopImpersonationAction} className="imp-bar">
+          <Icon name="eye" size={16} /><span>מצב התחזות: את/ה רואה את המערכת כ-<b>{me.full_name}</b> ({ROLE_LABEL[me.role]}) · פעולות נרשמות בשמו</span>
+          <button className="btn btn-sm">חזרה לחשבון שלי ({me.impersonator.full_name})</button>
+        </form>
+      )}
       {children}
     </Shell>
   );

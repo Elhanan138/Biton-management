@@ -30,5 +30,10 @@ export async function GET(req, { params }) {
     await audit(me.id, 'download', 'payslip', f.id, null, { user_id: f.user_id, period: f.period });
     return fileResponse(f, { inline });
   }
+  if (kind === 'dev') {
+    const f = me.is_superadmin ? await one(`select * from dev_item_files where id = $1`, [nid]) : null;
+    if (!f) return new Response('not found', { status: 404 });
+    return fileResponse(f, { inline });
+  }
   return new Response('not found', { status: 404 });
 }

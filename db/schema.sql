@@ -230,3 +230,35 @@ create table if not exists topic_members (
   created_at timestamptz not null default now(),
   primary key (topic_id, user_id)
 );
+
+-- הרשאת מנהל מוצר (התחזות) — מוגדרת ישירות במסד בלבד
+alter table users add column if not exists is_superadmin boolean not null default false;
+
+-- פריטי פיתוח (מנהל מוצר) — בהשראת מרכז התמיכה של Blossom, ללא SLA
+create table if not exists dev_items (
+  id serial primary key,
+  title text not null,
+  description text,
+  kind text not null default 'bug' check (kind in ('bug','improvement','feature','other')),
+  status text not null default 'new' check (status in ('new','review','in_progress','done','frozen')),
+  priority text not null default 'medium' check (priority in ('low','medium','high','blocker')),
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  done_at timestamptz,
+  resolution text
+);
+create table if not exists dev_item_comments (
+  id serial primary key,
+  item_id int not null references dev_items(id) on delete cascade,
+  user_id int references users(id) on delete set null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists dev_item_files (
+  id serial primary key,
+  item_id int not null references dev_items(id) on delete cascade,
+  name text not null, mime text not null, size int not null, data text not null,
+  uploaded_by int references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
