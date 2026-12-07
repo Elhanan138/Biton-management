@@ -1,0 +1,174 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { q, one } from '@/lib/db';
+import { requireUser, requireAdmin } from '@/lib/auth';
+import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
+import { getVisibleTask } from '@/lib/tasks';
+import { STATUS_LABEL } from '@/lib/util';
+
+const STATUSES = ['todo', 'in_progress', 'done'];
+const PRIORITIES = ['low', 'medium', 'high'];
+const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+
+export async function createTaskAction(fd) {
+  const me = await requireUser();
+  const isAdmin = me.role === 'admin';
+  const title = str(fd, 'title', 200);
+  if (!title) back('/tasks', { err: 'חסרה כותרת למשימה' });
+  let assignee = intOrNull(fd.get('assignee_id'));
+  if (!isAdmin) assignee = me.id;
+  if (assignee) {
+    const ok = await one(`select id from users where id = $1 and active`, [assignee]);
+    if (!ok) assignee = null;
+  }
+  const topic = intOrNull(fd.get('topic_id'));
+  const priority = PRIORITIES.includes(fd.get('priority')) ? fd.get('priority') : 'medium';
+  const t = await one(
+    `insert into tasks (title, description, topic_id, assignee_id, due_date, priority, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+    [title, str(fd, 'description', 5000) || null, topic, assignee, dateOrNull(str(fd, 'due_date')), priority, me.id]
+  );
+  await audit(me.id, 'create', 'task', t.id, null, { title, assignee_id: assignee, topic_id: topic });
+  if (assignee && assignee !== me.id) {
+    await notify([assignee], { title: `משימה חדשה: ${title}`, body: `הוקצתה לך ע״י ${me.full_name}`, link: `/tasks/${t.id}` });
+  }
+  revalidatePath('/', 'layout');
+  back(`/tasks/${t.id}`, { msg: 'המשימה נוצרה' });
+}
+
+export async function updateTaskAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  const isAdmin = me.role === 'admin';
+  const canEditAll = isAdmin || t.created_by === me.id;
+  const status = STATUSES.includes(fd.get('status')) ? fd.get('status') : t.status;
+  let next = { status };
+  if (canEditAll) {
+    let assignee = isAdmin ? intOrNull(fd.get('assignee_id')) : t.assignee_id;
+    next = {
+      ...next,
+      title: str(fd, 'title', 200) || t.title,
+      description: str(fd, 'description', 5000) || null,
+      topic_id: intOrNull(fd.get('topic_id')),
+      assignee_id: assignee,
+      due_date: dateOrNull(str(fd, 'due_date')),
+      priority: PRIORITIES.includes(fd.get('priority')) ? fd.get('priority') : t.priority,
+    };
+  }
+  const before = { status: t.status, title: t.title, assignee_id: t.assignee_id, due_date: t.due_date, priority: t.priority, topic_id: t.topic_id };
+  if (canEditAll) {
+    await q(
+      `update tasks set status=$1, title=$2, description=$3, topic_id=$4, assignee_id=$5, due_date=$6, priority=$7, updated_at=now() where id=$8`,
+      [next.status, next.title, next.description, next.topic_id, next.assignee_id, next.due_date, next.priority, id]
+    );
+  } else {
+    await q(`update tasks set status=$1, updated_at=now() where id=$2`, [status, id]);
+  }
+  await audit(me.id, 'update', 'task', id, before, next);
+  if (canEditAll && next.assignee_id && next.assignee_id !== t.assignee_id && next.assignee_id !== me.id) {
+    await notify([next.assignee_id], { title: `משימה הוקצתה לך: ${next.title}`, body: `ע״י ${me.full_name}`, link: `/tasks/${id}` });
+  }
+  if (status !== t.status) {
+    const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);
+    await notify(others, { title: `${t.title} — ${STATUS_LABEL[status]}`, body: `${me.full_name} עדכן את הסטטוס`, link: `/tasks/${id}`, email: false });
+  }
+  revalidatePath('/', 'layout');
+  back(`/tasks/${id}`, { msg: 'נשמר' });
+}
+
+export async function deleteTaskAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const t = await getVisibleTask(me, id);
+  if (!t || (me.role !== 'admin' && t.created_by !== me.id)) back('/tasks', { err: 'אין הרשאה למחוק' });
+  await q(`delete from tasks where id = $1`, [id]);
+  await audit(me.id, 'delete', 'task', id, { title: t.title, assignee_id: t.assignee_id }, null);
+  revalidatePath('/', 'layout');
+  back('/tasks', { msg: 'המשימה נמחקה' });
+}
+
+export async function addCommentAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('task_id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  const body = str(fd, 'body', 4000);
+  if (!body) back(`/tasks/${id}`, { err: 'התגובה ריקה' });
+  await q(`insert into task_comments (task_id, user_id, body) values ($1,$2,$3)`, [id, me.id, body]);
+  // תיוג @שם — מוסיף את המתויג כצופה במשימה ושולח לו התראה
+  const users = await q(`select id, full_name from users where active order by length(full_name) desc`);
+  const mentioned = users.filter((u) => u.id !== me.id && body.includes('@' + u.full_name)).map((u) => u.id);
+  for (const uid of mentioned) {
+    await q(`insert into task_watchers (task_id, user_id) values ($1,$2) on conflict do nothing`, [id, uid]);
+  }
+  if (mentioned.length) {
+    await notify(mentioned, { title: `${me.full_name} תייג אותך: ${t.title}`, body, link: `/tasks/${id}` });
+  }
+  const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id && !mentioned.includes(x));
+  await notify(others, { title: `תגובה חדשה: ${t.title}`, body: `${me.full_name}: ${body}`, link: `/tasks/${id}`, email: false });
+  await audit(me.id, 'comment', 'task', id, null, { mentioned });
+  revalidatePath(`/tasks/${id}`);
+  back(`/tasks/${id}`);
+}
+
+export async function deleteCommentAction(fd) {
+  const me = await requireUser();
+  const cid = intOrNull(fd.get('id'));
+  const c = await one(`select * from task_comments where id = $1`, [cid]);
+  if (!c || (me.role !== 'admin' && c.user_id !== me.id)) back('/tasks', { err: 'אין הרשאה' });
+  await q(`delete from task_comments where id = $1`, [cid]);
+  await audit(me.id, 'delete_comment', 'task', c.task_id, { body: c.body }, null);
+  back(`/tasks/${c.task_id}`);
+}
+
+export async function uploadAttachmentAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('task_id'));
+  const t = await getVisibleTask(me, id);
+  if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
+  const f = await readUpload(fd.get('file'));
+  if (f.error) back(`/tasks/${id}`, { err: f.error });
+  const a = await one(
+    `insert into task_attachments (task_id, name, mime, size, data, uploaded_by) values ($1,$2,$3,$4,$5,$6) returning id`,
+    [id, f.name, f.mime, f.size, f.data, me.id]
+  );
+  await audit(me.id, 'attach', 'task', id, null, { file: f.name, attachment_id: a.id });
+  back(`/tasks/${id}`, { msg: 'הקובץ צורף' });
+}
+
+export async function deleteAttachmentAction(fd) {
+  const me = await requireUser();
+  const aid = intOrNull(fd.get('id'));
+  const a = await one(`select id, task_id, name, uploaded_by from task_attachments where id = $1`, [aid]);
+  if (!a) back('/tasks');
+  const t = await getVisibleTask(me, a.task_id);
+  if (!t || (me.role !== 'admin' && a.uploaded_by !== me.id)) back(`/tasks/${a.task_id}`, { err: 'אין הרשאה' });
+  await q(`delete from task_attachments where id = $1`, [aid]);
+  await audit(me.id, 'delete_attachment', 'task', a.task_id, { file: a.name }, null);
+  back(`/tasks/${a.task_id}`, { msg: 'הקובץ נמחק' });
+}
+
+export async function createTopicAction(fd) {
+  const me = await requireAdmin();
+  const name = str(fd, 'name', 80);
+  if (!name) back('/tasks', { err: 'חסר שם נושא' });
+  try {
+    const t = await one(`insert into topics (name, sort) values ($1, (select coalesce(max(sort),0)+1 from topics)) returning id`, [name]);
+    await audit(me.id, 'create', 'topic', t.id, null, { name });
+  } catch {
+    back('/tasks', { err: 'נושא בשם הזה כבר קיים' });
+  }
+  revalidatePath('/tasks');
+  back('/tasks', { msg: 'הנושא נוסף' });
+}
+
+export async function deleteTopicAction(fd) {
+  const me = await requireAdmin();
+  const id = intOrNull(fd.get('id'));
+  const t = await one(`delete from topics where id = $1 returning name`, [id]);
+  if (t) await audit(me.id, 'delete', 'topic', id, { name: t.name }, null);
+  revalidatePath('/tasks');
+  back('/tasks', { msg: 'הנושא נמחק (המשימות שלו עברו ל"ללא נושא")' });
+}
