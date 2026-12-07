@@ -8,6 +8,7 @@ import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import SheetClose from '@/components/SheetClose';
 import AutoSelect from '@/components/AutoSelect';
 import TaskPanel from '@/components/TaskPanel';
 import KanbanDnD from '@/components/KanbanDnD';
@@ -224,10 +225,12 @@ export default async function TasksPage({ searchParams }) {
             <details className="hd-pop">
               <summary className={`btn btn-sm ${fCount ? 'btn-on' : ''}`}><Icon name="filter" size={14} />סינון{fCount > 0 && <span className="hd-badge" style={{ position: 'static', marginInlineStart: 4 }}>{fCount}</span>}</summary>
               <div className="hd-pop-body stack" style={{ gap: 10 }}>
+                <div className="sheet-title-row"><b>סינון</b><SheetClose label="✕" className="icon-btn sheet-x" /></div>
                 <ParamSelect name="status" label="סטטוס" value={f.status} empty="active" options={STATUS_FILTERS} />
                 <ParamSelect name="pri" label="עדיפות" value={f.pri} options={[['', 'כל העדיפויות'], ...Object.entries(PRIORITY_LABEL)]} />
                 {canPick && <ParamSelect name="who" label="אחראי" value={f.who} options={[['', isAdmin ? 'כל העובדים' : 'אני והצוות שלי'], ...users.map((u) => [String(u.id), u.full_name])]} />}
                 <div className="spread"><span className="sub" style={{ fontSize: 12.5 }}>{tasks.length} תוצאות</span>{active.length > 0 && <Link href={clearAll} className="sub" style={{ color: 'var(--primary)', fontSize: 13 }}>נקה הכל</Link>}</div>
+                <span className="sheet-done"><SheetClose label="הצגת תוצאות" /></span>
               </div>
             </details>
             <div className="qchips">

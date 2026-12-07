@@ -12,6 +12,7 @@ import QuickUpload from '@/components/QuickUpload';
 import Submit from '@/components/Submit';
 import Donut from '@/components/Donut';
 import Icon from '@/components/Icon';
+import SheetClose from '@/components/SheetClose';
 import FileView from '@/components/FileView';
 
 // פיתוח ושיפורים — מרכז פריטי פיתוח למנהל מוצר (בהשראת התמיכה ב-Blossom, ללא SLA)
@@ -91,10 +92,12 @@ export default async function DevPage({ searchParams }) {
         <details className="hd-pop">
           <summary className={`btn btn-sm ${fCount ? 'btn-on' : ''}`}><Icon name="filter" size={14} />סינון{fCount > 0 && ` · ${fCount}`}</summary>
           <div className="hd-pop-body stack" style={{ gap: 10 }}>
+                <div className="sheet-title-row"><b>סינון</b><SheetClose label="✕" className="icon-btn sheet-x" /></div>
             <ParamSelect name="status" label="סטטוס" value={f.status} options={[['', 'פתוחים'], ['all', 'הכל'], ...Object.entries(DEV_STATUS)]} />
             <ParamSelect name="kind" label="סוג" value={f.kind} options={[['', 'כל הסוגים'], ...Object.entries(DEV_KIND)]} />
             <ParamSelect name="pri" label="דחיפות" value={f.pri} options={[['', 'כל הדחיפויות'], ...Object.entries(DEV_PRIORITY)]} />
             <div className="spread"><span className="sub" style={{ fontSize: 12.5 }}>{items.length} תוצאות</span>{fCount > 0 && <Link href={qs({ kind: '', status: '', pri: '' })} className="sub" style={{ color: 'var(--primary)', fontSize: 13 }}>נקה הכל</Link>}</div>
+                <span className="sheet-done"><SheetClose label="הצגת תוצאות" /></span>
           </div>
         </details>
         <span style={{ flex: 1 }} />
