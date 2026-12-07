@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { getSettings } from '@/lib/server';
-import { teamMonth } from '@/lib/attendance';
+import { teamMonth, isMonthLocked } from '@/lib/attendance';
+import { toggleMonthLockAction } from '@/app/actions/attendance';
+import Submit from '@/components/Submit';
 import { validMonth, fmtHours, fmtMoney, initials } from '@/lib/util';
 import MonthNav from '@/components/MonthNav';
 import Icon from '@/components/Icon';
@@ -11,7 +13,7 @@ export default async function ReportsPage({ searchParams }) {
   await requireAdmin();
   const s = await getSettings();
   const month = validMonth(sp.month);
-  const rows = await teamMonth(month, s);
+  const [rows, locked] = await Promise.all([teamMonth(month, s), isMonthLocked(month)]);
   const tot = rows.reduce((a, r) => ({
     hours: a.hours + r.total.hours, ot: a.ot + r.total.ot1 + r.total.ot2, pay: a.pay + r.total.pay, open: a.open + r.openCount,
   }), { hours: 0, ot: 0, pay: 0, open: 0 });
@@ -21,6 +23,9 @@ export default async function ReportsPage({ searchParams }) {
         <div><h1>דוחות שעות ושכר</h1><div className="sub">שעות נוספות: {Math.round(Number(s.ot1_rate) * 100)}% ל-{Number(s.ot1_hours)} השעות הראשונות מעל התקן, {Math.round(Number(s.ot2_rate) * 100)}% מעבר לכך</div></div>
         <div className="row">
           <MonthNav month={month} base="/admin/reports" />
+          <form action={toggleMonthLockAction}><input type="hidden" name="month" value={month} />
+            <Submit className={`btn ${locked ? 'btn-warning' : ''}`} confirm={locked ? 'לפתוח את החודש לעריכה?' : 'לנעול את החודש? לא ניתן יהיה לערוך שעות, לאשר תיקונים או להחתים בו.'}><Icon name="lock" size={15} />{locked ? 'חודש נעול · פתיחה' : 'נעילת חודש'}</Submit></form>
+          <a className="btn" href={`/print/reports?month=${month}`} target="_blank"><Icon name="file" size={16} />PDF לרו״ח</a>
           <a className="btn btn-primary" href={`/api/reports/excel?month=${month}&user=all`}><Icon name="download" size={16} />ייצוא Excel</a>
         </div>
       </div>

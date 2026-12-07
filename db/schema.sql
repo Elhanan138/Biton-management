@@ -216,3 +216,6 @@ create index if not exists reminders_due on task_reminders(remind_at) where sent
 alter table events add column if not exists kind text not null default 'event';
 alter table events add column if not exists pinned boolean not null default false;
 alter table users add column if not exists portal_layout jsonb;
+
+-- נעילת חודש שכר
+create table if not exists month_locks (month text primary key, locked_by int references users(id) on delete set null, locked_at timestamptz not null default now());

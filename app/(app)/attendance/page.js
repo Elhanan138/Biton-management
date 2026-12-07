@@ -3,7 +3,7 @@ import { DateTimeField } from '@/components/DateTime';
 import { requireUser } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { getSettings } from '@/lib/server';
-import { getOpenShift, monthShifts, summarize } from '@/lib/attendance';
+import { getOpenShift, monthShifts, summarize, isMonthLocked } from '@/lib/attendance';
 import { validMonth, fmtDay, fmtTime, fmtHours, fmtMoney, toLocalInput, hoursBetween, todayIso, WEEKDAYS, REQ_LABEL } from '@/lib/util';
 import { requestCorrectionAction, adminSaveShiftAction, adminDeleteShiftAction } from '@/app/actions/attendance';
 import ClockCard from '@/components/ClockCard';
@@ -33,6 +33,7 @@ export default async function AttendancePage({ searchParams }) {
   const todayClosed = shifts.filter((x) => x.day === today && x.clock_out).reduce((a, x) => a + hoursBetween(x.clock_in, x.clock_out), 0);
   const pendingIds = new Set(shifts.filter((x) => x.last_req === 'pending').map((x) => x.id));
   const users = isAdmin ? await q(`select id, full_name from users where active order by full_name`) : [];
+  const locked = await isMonthLocked(month);
   const editable = isAdmin; // מנהל עורך ישירות; עובד מגיש בקשה
   const showPay = isAdmin;
 
@@ -77,10 +78,10 @@ export default async function AttendancePage({ searchParams }) {
       <div className="card">
         <div className="card-title">
           <h2>פירוט משמרות</h2>
-          <details className="inline">
+          {locked ? <span className="chip chip-warning"><Icon name="lock" size={12} /> החודש נעול לשכר</span> : <details className="inline">
             <summary className="btn btn-sm"><Icon name="plus" size={15} />{editable ? 'הוספת משמרת' : 'דיווח משמרת חסרה'}</summary>
             <ShiftForm mode={editable ? 'admin' : 'request'} userId={target.id} backTo={backTo} />
-          </details>
+          </details>}
         </div>
         {shifts.length === 0 ? <div className="empty">אין משמרות בחודש זה</div> : (
           <div className="table-wrap">
@@ -94,7 +95,7 @@ export default async function AttendancePage({ searchParams }) {
                     <td>{sh.clock_out ? fmtTime(sh.clock_out) : <span className="chip chip-primary">פתוחה</span>}</td>
                     <td>{sh.clock_out ? fmtHours(hoursBetween(sh.clock_in, sh.clock_out)) : '—'}</td>
                     <td style={{ textAlign: 'end' }}>
-                      {pendingIds.has(sh.id) && !editable ? <span className="chip chip-warning">{REQ_LABEL.pending}</span> : (
+                      {locked ? null : pendingIds.has(sh.id) && !editable ? <span className="chip chip-warning">{REQ_LABEL.pending}</span> : (
                         <details className="inline">
                           <summary className="btn btn-sm btn-ghost"><Icon name="edit" size={15} />{editable ? 'עריכה' : 'בקשת תיקון'}</summary>
                           <ShiftForm mode={editable ? 'admin' : 'request'} shift={sh} userId={target.id} backTo={backTo} />

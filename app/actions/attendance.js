@@ -3,7 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
 import { audit, notify, adminIds, back, str, intOrNull } from '@/lib/server';
-import { fromLocalInput, fmtDateTime } from '@/lib/util';
+import { fromLocalInput, fmtDateTime, validMonth, monthLabel } from '@/lib/util';
+import { lockedMonth } from '@/lib/attendance';
+
+const LOCK_ERR = (m) => `חודש ${monthLabel(m)} נעול לשכר — אין אפשרות לשנות`;
 
 const safeBack = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? p : '/');
 
@@ -19,6 +22,8 @@ async function overlaps(userId, start, end, exceptId) {
 export async function clockInAction(fd) {
   const me = await requireUser();
   const ret = safeBack(String(fd.get('back') || '/'));
+  const lk = await lockedMonth(new Date());
+  if (lk) back(ret, { err: LOCK_ERR(lk) });
   try {
     const s = await one(`insert into shifts (user_id, clock_in, created_by) values ($1, now(), $1) returning *`, [me.id]);
     await audit(me.id, 'clock_in', 'shift', s.id, null, { clock_in: s.clock_in });
@@ -53,6 +58,7 @@ export async function requestCorrectionAction(fd) {
   if (!start || !end || end <= start) back(ret, { err: 'שעת יציאה חייבת להיות אחרי שעת כניסה' });
   if (end > new Date(Date.now() + 5 * 60000)) back(ret, { err: 'אי אפשר לדווח שעות עתידיות' });
   if (!reason) back(ret, { err: 'יש לכתוב סיבה לתיקון' });
+  { const lk = await lockedMonth(start); if (lk) back(ret, { err: LOCK_ERR(lk) }); }
   if (shiftId) {
     const s = await one(`select id from shifts where id = $1 and user_id = $2`, [shiftId, me.id]);
     if (!s) back(ret, { err: 'משמרת לא נמצאה' });
@@ -91,6 +97,11 @@ async function reviewRequest(fd, decision) {
   const note = str(fd, 'note', 500);
   const r = await one(`select * from correction_requests where id = $1 and status = 'pending'`, [id]);
   if (!r) back('/requests', { err: 'הבקשה כבר טופלה' });
+  if (decision === 'approved') {
+    const old = r.shift_id ? await one(`select clock_in from shifts where id = $1`, [r.shift_id]) : null;
+    const lk = await lockedMonth(r.req_clock_in, old?.clock_in);
+    if (lk) back('/requests', { err: LOCK_ERR(lk) });
+  }
   if (decision === 'approved') {
     if (await overlaps(r.user_id, r.req_clock_in, r.req_clock_out, r.shift_id)) {
       back('/requests', { err: 'השעות המבוקשות חופפות למשמרת אחרת של העובד — תקן ידנית או דחה' });
@@ -134,6 +145,7 @@ export async function adminSaveShiftAction(fd) {
   const target = shiftId ? await one(`select * from shifts where id = $1`, [shiftId]) : null;
   const uid = target ? target.user_id : userId;
   if (!uid) back(ret, { err: 'לא נבחר עובד' });
+  { const lk = await lockedMonth(start, target?.clock_in); if (lk) back(ret, { err: LOCK_ERR(lk) }); }
   if (end && (await overlaps(uid, start, end, shiftId))) back(ret, { err: 'חפיפה עם משמרת אחרת של העובד' });
   try {
     if (target) {
@@ -157,8 +169,21 @@ export async function adminDeleteShiftAction(fd) {
   const me = await requireAdmin();
   const shiftId = intOrNull(fd.get('shift_id'));
   const ret = safeBack(String(fd.get('back') || '/admin/reports'));
+  const cur = await one(`select clock_in from shifts where id = $1`, [shiftId]);
+  { const lk = await lockedMonth(cur?.clock_in); if (lk) back(ret, { err: LOCK_ERR(lk) }); }
   const before = await one(`delete from shifts where id = $1 returning *`, [shiftId]);
   if (before) await audit(me.id, 'admin_delete', 'shift', shiftId, before, null);
   revalidatePath('/', 'layout');
   back(ret, { msg: 'המשמרת נמחקה' });
+}
+
+// נעילה/פתיחה של חודש לשכר (אדמין)
+export async function toggleMonthLockAction(fd) {
+  const me = await requireAdmin();
+  const month = validMonth(String(fd.get('month') || ''));
+  const del = await one(`delete from month_locks where month = $1 returning month`, [month]);
+  if (!del) await q(`insert into month_locks (month, locked_by) values ($1, $2)`, [month, me.id]);
+  await audit(me.id, del ? 'unlock' : 'lock', 'month', null, null, { month });
+  revalidatePath('/', 'layout');
+  back(`/admin/reports?month=${month}`, { msg: del ? `חודש ${monthLabel(month)} נפתח לעריכה` : `חודש ${monthLabel(month)} ננעל 🔒` });
 }
