@@ -2,7 +2,7 @@ import Link from 'next/link';
 import QuickUpload from './QuickUpload';
 import { DateField, DateTimeField } from './DateTime';
 import { q } from '@/lib/db';
-import { getVisibleTask, subordinateIds } from '@/lib/tasks';
+import { getVisibleTask, subordinateIds, visibleTopicsSql } from '@/lib/tasks';
 import { fmtDateTime, fmtRelative, isoDate, toLocalInput, fileSize, initials, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL } from '@/lib/util';
 import { updateTaskAction, deleteTaskAction, addCommentAction, deleteCommentAction, uploadAttachmentAction, deleteAttachmentAction, checklistAction, setStatusAction, editCommentAction, addReminderAction, deleteReminderAction } from '@/app/actions/tasks';
 import Submit from './Submit';
@@ -29,13 +29,13 @@ export default async function TaskPanel({ me, id, self, close }) {
     );
   }
   const isAdmin = me.role === 'admin';
-  const canEditAll = isAdmin || t.created_by === me.id;
+  const canEditAll = isAdmin || t.created_by === me.id || t.list_member;
   const team = isAdmin ? [] : await subordinateIds(me.id);
   const canAssign = isAdmin || (canEditAll && team.length > 0);
   const [comments, files, topics, users, reminders] = await Promise.all([
     q(`select c.*, u.full_name from task_comments c left join users u on u.id = c.user_id where c.task_id = $1 order by c.created_at`, [t.id]),
     q(`select id, name, size, uploaded_by, created_at from task_attachments where task_id = $1 order by created_at`, [t.id]),
-    q(`select id, name, color from topics order by sort, name`),
+    q(`select tp.id, tp.name, tp.color from topics tp where ${visibleTopicsSql(me)} order by tp.sort, tp.name`, [me.id]),
     q(`select id, full_name from users where active order by full_name`),
     q(`select r.*, u.full_name from task_reminders r join users u on u.id = r.user_id
        where r.task_id = $1 and (r.user_id = $2 or r.created_by = $2 or $3) order by r.remind_at`, [t.id, me.id, me.role === 'admin']),
@@ -60,10 +60,31 @@ export default async function TaskPanel({ me, id, self, close }) {
           <span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>
           <span className="sub" style={{ fontSize: 12 }}>שמירה אוטומטית</span>
           <span style={{ marginInlineStart: 'auto' }} className="row">
-            <QuickUpload action={uploadAttachmentAction} hidden={{ task_id: t.id, back: self }} />
             <details className="hd-pop">
-              <summary className="icon-btn" title="יצירת תזכורת / התראה" aria-label="יצירת תזכורת"><Icon name="bell" size={16} /></summary>
-              <div className="hd-pop-body"><b style={{ fontSize: 14 }}>תזכורת חדשה</b>
+              <summary className="icon-btn" title="קבצים מצורפים" aria-label="קבצים מצורפים"><Icon name="clip" size={16} />{files.length > 0 && <span className="hd-badge">{files.length}</span>}</summary>
+              <div className="hd-pop-body"><div className="spread"><b style={{ fontSize: 14 }}>קבצים מצורפים</b><QuickUpload action={uploadAttachmentAction} hidden={{ task_id: t.id, back: self }} label="הוספת קובץ" /></div>
+                {files.length === 0 && <div className="sub" style={{ fontSize: 13, padding: '6px 0' }}>אין קבצים עדיין</div>}
+                {files.map((f) => (
+                  <div key={f.id} className="check-item">
+                    <a href={`/api/files/task/${f.id}`} className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}><Icon name="file" size={15} />{f.name}<span className="sub">· {fileSize(f.size)}</span></a>
+                    {(isAdmin || f.uploaded_by === me.id) && <form action={deleteAttachmentAction}><input type="hidden" name="id" value={f.id} /><H />
+                      <Submit className="icon-btn" confirm="למחוק את הקובץ?" title="מחיקה"><Icon name="trash" size={14} /></Submit></form>}
+                  </div>
+                ))}
+              </div>
+            </details>
+            <details className="hd-pop">
+              <summary className="icon-btn" title="תזכורות והתראות" aria-label="תזכורות"><Icon name="bell" size={16} />{reminders.some((r) => !r.sent_at) && <span className="hd-badge">{reminders.filter((r) => !r.sent_at).length}</span>}</summary>
+              <div className="hd-pop-body">
+                {reminders.map((r) => (
+                  <div key={r.id} className="check-item" style={{ opacity: r.sent_at ? 0.55 : 1 }}>
+                    <Icon name="clock" size={14} />
+                    <span style={{ flex: 1, minWidth: 0 }}>{fmtDateTime(r.remind_at)}{r.user_id !== me.id && <span className="sub"> · ל{r.full_name}</span>}{r.note && <span className="sub"> · {r.note}</span>}{r.sent_at && <span className="chip" style={{ marginInlineStart: 6 }}>נשלחה</span>}{!r.sent_at && r.email && <span className="sub"> · + מייל</span>}</span>
+                    <form action={deleteReminderAction} className="hover-show"><input type="hidden" name="id" value={r.id} /><H />
+                      <Submit className="icon-btn" title="מחיקת תזכורת"><Icon name="x" size={13} /></Submit></form>
+                  </div>
+                ))}
+                <b style={{ fontSize: 14, display: 'block', marginTop: reminders.length ? 10 : 0 }}>תזכורת חדשה</b>
               <form action={addReminderAction} className="stack" style={{ gap: 8, marginTop: 6 }}>
                 <input type="hidden" name="task_id" value={t.id} /><H />
                 <div className="row" style={{ gap: 4 }}>
@@ -141,30 +162,6 @@ export default async function TaskPanel({ me, id, self, close }) {
           </form>
         </section>
 
-        <section className="sheet-sec">
-          <h3><Icon name="clip" size={15} /> קבצים מצורפים</h3>
-          {files.length === 0 && <div className="sub" style={{ fontSize: 13 }}>אין קבצים · הוספה דרך <Icon name="clip" size={12} /> למעלה</div>}
-          {files.map((f) => (
-            <div key={f.id} className="check-item">
-              <a href={`/api/files/task/${f.id}`} className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}><Icon name="file" size={15} />{f.name}<span className="sub">· {fileSize(f.size)}</span></a>
-              {(isAdmin || f.uploaded_by === me.id) && <form action={deleteAttachmentAction}><input type="hidden" name="id" value={f.id} /><H />
-                <Submit className="icon-btn" confirm="למחוק את הקובץ?" title="מחיקה"><Icon name="trash" size={14} /></Submit></form>}
-            </div>
-          ))}
-        </section>
-
-        <section className="sheet-sec">
-          <h3><Icon name="bell" size={15} /> תזכורות</h3>
-          {reminders.length === 0 && <div className="sub" style={{ fontSize: 13 }}>אין תזכורות · יצירה דרך <Icon name="bell" size={12} /> למעלה</div>}
-          {reminders.map((r) => (
-            <div key={r.id} className="check-item" style={{ opacity: r.sent_at ? 0.55 : 1 }}>
-              <Icon name="clock" size={14} />
-              <span style={{ flex: 1, minWidth: 0 }}>{fmtDateTime(r.remind_at)}{r.user_id !== me.id && <span className="sub"> · ל{r.full_name}</span>}{r.note && <span className="sub"> · {r.note}</span>}{r.sent_at && <span className="chip" style={{ marginInlineStart: 6 }}>נשלחה</span>}{!r.sent_at && r.email && <span className="sub"> · + מייל</span>}</span>
-              <form action={deleteReminderAction} className="hover-show"><input type="hidden" name="id" value={r.id} /><H />
-                <Submit className="icon-btn" title="מחיקת תזכורת"><Icon name="x" size={13} /></Submit></form>
-            </div>
-          ))}
-        </section>
 
         <section className="sheet-sec">
           <h3>תגובות <span className="chip">{comments.length}</span></h3>

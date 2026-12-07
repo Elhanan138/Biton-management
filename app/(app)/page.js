@@ -22,13 +22,11 @@ export default async function Portal({ searchParams }) {
   const s = await getSettings();
   const isAdmin = me.role === 'admin';
   const today = todayIso();
-  const weekEnd = new Date(Date.parse(today + 'T12:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
-  const mt = ['today', 'week', 'all'].includes(sp.mt) ? sp.mt : 'today';
   const edit = sp.edit === '1';
   const layout = resolveLayout(me.portal_layout, isAdmin);
   const W = Object.fromEntries(layout.map((w) => [w.id, w]));
-  const self = `/${mt !== 'today' ? `?mt=${mt}` : ''}`;
-  const withTask = (id) => `/?${new URLSearchParams({ ...(mt !== 'today' ? { mt } : {}), task: id })}`;
+  const self = '/';
+  const withTask = (id) => `/?task=${id}`;
 
   const [open, shifts, myTasks, updates, onbItems, docs, doneCnt] = await Promise.all([
     getOpenShift(me.id),
@@ -54,7 +52,7 @@ export default async function Portal({ searchParams }) {
   const todayClosed = shifts.filter((x) => x.day === today && x.clock_out).reduce((a, x) => a + hoursBetween(x.clock_in, x.clock_out), 0);
   const due = (t) => (t.due_date ? isoDate(t.due_date) : null);
   const late = myTasks.filter((t) => due(t) && due(t) < today);
-  const tabTasks = myTasks.filter((t) => mt === 'all' || (due(t) && due(t) <= (mt === 'today' ? today : weekEnd)));
+  const tabTasks = myTasks;
   const onbDone = onbItems.filter((i) => i.done_at).length;
 
   const Shell = ({ w, icon, href, link = 'הכל', extra, children }) => (
@@ -98,11 +96,7 @@ export default async function Portal({ searchParams }) {
             {late.length > 0 && <li><span className="dot" style={{ background: 'var(--destructive)' }} />באיחור<b>{late.length}</b></li>}
           </ul>
         </div>
-        <nav className="tabs" style={{ marginBottom: 8 }} aria-label="סינון משימות">
-          {[['today', `היום${late.length ? ' + באיחור' : ''}`], ['week', 'השבוע'], ['all', 'כל הפתוחות']].map(([k, l]) => (
-            <Link key={k} href={k === 'today' ? '/' : `/?mt=${k}`} scroll={false} className={mt === k ? 'on' : ''}>{l}</Link>))}
-        </nav>
-        {tabTasks.length === 0 ? <Empty>{mt === 'today' ? 'אין משימות להיום 🎉' : 'אין משימות'}</Empty> : tabTasks.slice(0, w.limit).map((t) => {
+        {tabTasks.length === 0 ? <Empty>אין משימות פתוחות 🎉</Empty> : tabTasks.slice(0, w.limit).map((t) => {
           const cl = Array.isArray(t.checklist) ? t.checklist : [];
           const isLate = due(t) && due(t) < today;
           return (
@@ -128,8 +122,8 @@ export default async function Portal({ searchParams }) {
         })}
         {tabTasks.length > w.limit && <Link href="/tasks" className="sub" style={{ fontSize: 13 }}>ועוד {tabTasks.length - w.limit}…</Link>}
         <form action={createTaskAction} className="row" style={{ marginTop: 8, flexWrap: 'nowrap', gap: 6 }}>
-          <input type="hidden" name="back" value={self} /><input type="hidden" name="due_date" value={mt === 'today' ? today : ''} />
-          <input className="input" name="title" required placeholder={mt === 'today' ? '+ משימה מהירה להיום' : '+ משימה מהירה'} style={{ flex: 1 }} />
+          <input type="hidden" name="back" value={self} />
+          <input className="input" name="title" required placeholder="+ משימה מהירה" style={{ flex: 1 }} />
           <Submit className="btn btn-sm">הוספה</Submit>
         </form>
       </Shell>
@@ -179,7 +173,7 @@ export default async function Portal({ searchParams }) {
     <>
       <Flash sp={sp} />
       <div className="page-head">
-        <div><h1>{greet}, {firstName}</h1><div className="sub">{fmtLong()}{myTasks.length ? ` · ${tabTasks.length} משימות ${mt === 'today' ? 'להיום' : mt === 'week' ? 'השבוע' : 'פתוחות'}` : ''}</div></div>
+        <div><h1>{greet}, {firstName}</h1><div className="sub">{fmtLong()}{myTasks.length ? ` · ${myTasks.length} משימות פתוחות` : ''}</div></div>
         <Link href={edit ? '/' : '/?edit=1'} className={`btn btn-sm ${edit ? 'btn-primary' : ''}`}><Icon name="settings" size={15} />{edit ? 'סיום' : 'התאמה אישית'}</Link>
       </div>
 

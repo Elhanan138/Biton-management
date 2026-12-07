@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
 import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
-import { getVisibleTask, subordinateIds } from '@/lib/tasks';
+import { getVisibleTask, subordinateIds, canUseTopic } from '@/lib/tasks';
 import { STATUS_LABEL, fromLocalInput } from '@/lib/util';
 
 const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
@@ -65,7 +65,8 @@ export async function createTaskAction(fd) {
     const ok = await one(`select id from users where id = $1 and active`, [assignee]);
     if (!ok) assignee = null;
   }
-  const topic = intOrNull(fd.get('topic_id'));
+  let topic = intOrNull(fd.get('topic_id'));
+  if (!(await canUseTopic(me, topic))) topic = null;
   const priority = PRIORITIES.includes(fd.get('priority')) ? fd.get('priority') : 'medium';
   const t = await one(
     `insert into tasks (title, description, topic_id, assignee_id, due_date, priority, created_by)
@@ -87,7 +88,7 @@ export async function updateTaskAction(fd) {
   const t = await getVisibleTask(me, id);
   if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
   const isAdmin = me.role === 'admin';
-  const canEditAll = isAdmin || t.created_by === me.id;
+  const canEditAll = isAdmin || (t.created_by === me.id || t.list_member);
   const status = STATUSES.includes(fd.get('status')) ? fd.get('status') : t.status;
   let next = { status };
   if (canEditAll) {
@@ -101,7 +102,7 @@ export async function updateTaskAction(fd) {
       ...next,
       title: str(fd, 'title', 200) || t.title,
       description: str(fd, 'description', 5000) || null,
-      topic_id: intOrNull(fd.get('topic_id')),
+      topic_id: (await canUseTopic(me, intOrNull(fd.get('topic_id')))) ? intOrNull(fd.get('topic_id')) : t.topic_id,
       assignee_id: assignee,
       due_date: dateOrNull(str(fd, 'due_date')),
       priority: PRIORITIES.includes(fd.get('priority')) ? fd.get('priority') : t.priority,
@@ -130,7 +131,7 @@ export async function deleteTaskAction(fd) {
   const me = await requireUser();
   const id = intOrNull(fd.get('id'));
   const t = await getVisibleTask(me, id);
-  if (!t || (me.role !== 'admin' && t.created_by !== me.id)) back('/tasks', { err: 'אין הרשאה למחוק' });
+  if (!t || (me.role !== 'admin' && t.created_by !== me.id && !t.list_member)) back('/tasks', { err: 'אין הרשאה למחוק' });
   await q(`delete from tasks where id = $1`, [id]);
   await audit(me.id, 'delete', 'task', id, { title: t.title, assignee_id: t.assignee_id }, null);
   revalidatePath('/', 'layout');
@@ -199,28 +200,70 @@ export async function deleteAttachmentAction(fd) {
 }
 
 export async function createTopicAction(fd) {
-  const me = await requireAdmin();
+  const me = await requireUser();
   const name = str(fd, 'name', 80);
   if (!name) back('/tasks', { err: 'חסר שם רשימה' });
   const color = COLORS.includes(fd.get('color')) ? fd.get('color') : 'neutral';
-  let t;
-  try {
-    t = await one(`insert into topics (name, color, sort) values ($1, $2, (select coalesce(max(sort),0)+1 from topics)) returning id`, [name, color]);
-    await audit(me.id, 'create', 'topic', t.id, null, { name, color });
-  } catch {
-    back('/tasks', { err: 'רשימה בשם הזה כבר קיימת' });
-  }
+  const t = await one(`insert into topics (name, color, owner_id, sort) values ($1, $2, $3, (select coalesce(max(sort),0)+1 from topics)) returning id`, [name, color, me.id]);
+  await audit(me.id, 'create', 'topic', t.id, null, { name, color });
   revalidatePath('/tasks');
-  back(`/tasks?list=${t.id}`, { msg: 'הרשימה נוספה' });
+  back(`/tasks?list=${t.id}`, { msg: 'הרשימה נוצרה' });
 }
 
+const ownTopic = async (me, id) => {
+  const t = await one(`select * from topics where id = $1`, [id]);
+  if (!t || !(me.role === 'admin' || t.owner_id === me.id)) back('/tasks', { err: 'רק בעל הרשימה יכול לנהל אותה' });
+  return t;
+};
+
 export async function deleteTopicAction(fd) {
-  const me = await requireAdmin();
+  const me = await requireUser();
   const id = intOrNull(fd.get('id'));
-  const t = await one(`delete from topics where id = $1 returning name`, [id]);
-  if (t) await audit(me.id, 'delete', 'topic', id, { name: t.name }, null);
+  const t = await ownTopic(me, id);
+  await q(`delete from topics where id = $1`, [id]);
+  await audit(me.id, 'delete', 'topic', id, { name: t.name }, null);
   revalidatePath('/tasks');
   back('/tasks', { msg: 'הרשימה נמחקה (המשימות שלה עברו ל"ללא רשימה")' });
+}
+
+export async function renameTopicAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const t = await ownTopic(me, id);
+  const name = str(fd, 'name', 80) || t.name;
+  const color = COLORS.includes(fd.get('color')) ? fd.get('color') : t.color;
+  await q(`update topics set name = $1, color = $2 where id = $3`, [name, color, id]);
+  revalidatePath('/tasks');
+  back(`/tasks?list=${id}`, { msg: 'הרשימה עודכנה' });
+}
+
+// שיתוף רשימה עם משתמש — חברי הרשימה רואים ועורכים את כל המשימות שבה
+export async function shareTopicAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const t = await ownTopic(me, id);
+  const uids = fd.getAll('user_id').map((x) => intOrNull(x)).filter((x) => x && x !== t.owner_id);
+  if (!uids.length) back(`/tasks?list=${id}`, { err: 'לא נבחרו משתמשים' });
+  const added = await q(`insert into topic_members (topic_id, user_id, added_by) select $1, u.id, $2 from users u where u.id = any($3::int[]) and u.active
+    on conflict do nothing returning user_id`, [id, me.id, uids]);
+  if (!t.owner_id) await q(`update topics set owner_id = $1 where id = $2`, [me.id, id]);
+  await audit(me.id, 'share', 'topic', id, null, { users: added.map((a) => a.user_id) });
+  if (fd.get('notify') === 'on' && added.length) {
+    await notify(added.map((a) => a.user_id), { title: `${me.full_name} שיתף איתך את הרשימה "${t.name}"`, body: 'אפשר לצפות ולערוך את המשימות ברשימה', link: `/tasks?list=${id}` });
+  }
+  revalidatePath('/tasks');
+  back(`/tasks?list=${id}`, { msg: added.length ? `הרשימה שותפה עם ${added.length} משתמשים` : 'המשתמשים כבר משותפים' });
+}
+
+export async function unshareTopicAction(fd) {
+  const me = await requireUser();
+  const id = intOrNull(fd.get('id'));
+  const uid = intOrNull(fd.get('user_id'));
+  if (uid !== me.id) await ownTopic(me, id);
+  await q(`delete from topic_members where topic_id = $1 and user_id = $2`, [id, uid]);
+  await audit(me.id, 'unshare', 'topic', id, null, { user: uid });
+  revalidatePath('/tasks');
+  back(uid === me.id ? '/tasks' : `/tasks?list=${id}`, { msg: uid === me.id ? 'יצאת מהרשימה' : 'השיתוף הוסר' });
 }
 
 export async function editCommentAction(fd) {
@@ -244,7 +287,7 @@ export async function addReminderAction(fd) {
   const at = fromLocalInput(str(fd, 'remind_at', 16));
   if (!at) back(backTo(fd, `/tasks?task=${id}`), { err: 'יש לבחור תאריך ושעה לתזכורת' });
   let uid = intOrNull(fd.get('user_id')) || me.id;
-  if (uid !== me.id && !(me.role === 'admin' || t.created_by === me.id)) uid = me.id;
+  if (uid !== me.id && !(me.role === 'admin' || (t.created_by === me.id || t.list_member))) uid = me.id;
   await q(`insert into task_reminders (task_id, user_id, remind_at, note, email, created_by) values ($1,$2,$3,$4,$5,$6)`,
     [id, uid, at, str(fd, 'note', 300) || null, fd.get('email') === 'on', me.id]);
   await audit(me.id, 'reminder', 'task', id, null, { user_id: uid, remind_at: at });

@@ -219,3 +219,14 @@ alter table users add column if not exists portal_layout jsonb;
 
 -- נעילת חודש שכר
 create table if not exists month_locks (month text primary key, locked_by int references users(id) on delete set null, locked_at timestamptz not null default now());
+
+-- שיתוף רשימות משימות (כמו ב-Blossom)
+alter table topics add column if not exists owner_id int references users(id) on delete set null;
+alter table topics drop constraint if exists topics_name_key;
+create table if not exists topic_members (
+  topic_id int not null references topics(id) on delete cascade,
+  user_id int not null references users(id) on delete cascade,
+  added_by int references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (topic_id, user_id)
+);

@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { DateField } from '@/components/DateTime';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { taskScope, subordinateIds } from '@/lib/tasks';
+import { taskScope, subordinateIds, visibleTopicsSql } from '@/lib/tasks';
+import { SearchBox, ParamSelect } from '@/components/Filters';
 import { fmtDue, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
-import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction } from '@/app/actions/tasks';
+import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction, shareTopicAction, unshareTopicAction, renameTopicAction } from '@/app/actions/tasks';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
@@ -33,6 +34,7 @@ export default async function TasksPage({ searchParams }) {
     view: sp.view === 'kanban' ? 'kanban' : 'list',
     q: (sp.q || '').trim(),
     who: canPick && sp.who ? String(Number(sp.who) || '') : '',
+    pri: Object.keys(PRIORITY_LABEL).includes(sp.pri) ? sp.pri : '',
     late: sp.late === '1', week: sp.week === '1', high: sp.high === '1',
     task: sp.task ? String(Number(sp.task) || '') : '',
   };
@@ -61,9 +63,12 @@ export default async function TasksPage({ searchParams }) {
        order by (t.status = 'done'), t.due_date nulls last, t.id desc limit 1000`,
       params
     ),
-    q(`select id, name, color from topics order by sort, name`),
+    q(`select tp.id, tp.name, tp.color, tp.owner_id, o.full_name as owner_name,
+         coalesce((select json_agg(json_build_object('id', u.id, 'name', u.full_name) order by u.full_name) from topic_members m join users u on u.id = m.user_id where m.topic_id = tp.id), '[]') as members
+       from topics tp left join users o on o.id = tp.owner_id where ${visibleTopicsSql(me)} order by tp.sort, tp.name`, [me.id]),
     canPick ? q(`select id, full_name from users where active and ($1 or id = any($2::int[])) order by full_name`, [isAdmin, [...team, me.id]]) : [],
   ]);
+  const allUsers = await q(`select id, full_name from users where active order by full_name`);
 
   const today = todayIso();
   const weekEnd = addDays(today, 6);
@@ -81,11 +86,26 @@ export default async function TasksPage({ searchParams }) {
     if (f.late && !isLate(t)) return false;
     if (f.week && !(due(t) && due(t) >= today && due(t) <= weekEnd)) return false;
     if (f.high && !['high', 'urgent'].includes(t.priority)) return false;
+    if (f.pri && t.priority !== f.pri) return false;
     return true;
   });
   const openIn = (pred) => all.filter((t) => t.status !== 'done' && pred(t)).length;
   const topicById = Object.fromEntries(topics.map((t) => [t.id, t]));
   const current = f.list === 'none' ? { name: 'ללא רשימה' } : topicById[f.list];
+  const canManage = (tp) => tp && (isAdmin || tp.owner_id === me.id);
+  const mine = topics.filter((t) => t.owner_id === me.id || (!t.owner_id));
+  const shared = topics.filter((t) => t.owner_id && t.owner_id !== me.id);
+  const statusName = Object.fromEntries(STATUS_FILTERS);
+  const active = [
+    f.status !== 'active' && { k: 'status', l: `סטטוס: ${statusName[f.status]}`, o: { status: 'active' } },
+    f.pri && { k: 'pri', l: `עדיפות: ${PRIORITY_LABEL[f.pri]}`, o: { pri: '' } },
+    f.who && { k: 'who', l: `אחראי: ${users.find((u) => String(u.id) === f.who)?.full_name || ''}`, o: { who: '' } },
+    f.late && { k: 'late', l: 'באיחור', o: { late: false } },
+    f.week && { k: 'week', l: 'השבוע', o: { week: false } },
+    f.high && { k: 'high', l: 'עדיפות גבוהה', o: { high: false } },
+  ].filter(Boolean);
+  const fCount = active.filter((a) => ['status', 'pri', 'who'].includes(a.k)).length;
+  const clearAll = qs({ q: '', status: 'active', who: '', pri: '', late: false, week: false, high: false });
 
   const Meta = ({ t }) => {
     const cl = Array.isArray(t.checklist) ? t.checklist : [];
@@ -142,14 +162,20 @@ export default async function TasksPage({ searchParams }) {
       <div className="tasks-layout">
         <nav className="card list-nav" aria-label="רשימות משימות">
           <Link href={qs({ list: '' })} className={!f.list ? 'on' : ''}><Icon name="tasks" size={15} />כל המשימות<span className="n">{openIn(() => true)}</span></Link>
-          <h4>רשימות</h4>
-          {topics.map((t) => (
+          <h4>הרשימות שלי</h4>
+          {mine.map((t) => (
             <Link key={t.id} href={qs({ list: String(t.id) })} className={f.list === String(t.id) ? 'on' : ''}>
+              <span className={`dot dot-${t.color}`} />{t.name}{t.members.length > 0 && <Icon name="share" size={12} style={{ opacity: 0.6 }} />}<span className="n">{openIn((x) => x.topic_id === t.id)}</span>
+            </Link>
+          ))}
+          {shared.length > 0 && <h4>משותפות איתי</h4>}
+          {shared.map((t) => (
+            <Link key={t.id} href={qs({ list: String(t.id) })} className={f.list === String(t.id) ? 'on' : ''} title={`של ${t.owner_name}`}>
               <span className={`dot dot-${t.color}`} />{t.name}<span className="n">{openIn((x) => x.topic_id === t.id)}</span>
             </Link>
           ))}
           <Link href={qs({ list: 'none' })} className={f.list === 'none' ? 'on' : ''}><span className="dot" style={{ opacity: 0.4 }} />ללא רשימה<span className="n">{openIn((x) => !x.topic_id)}</span></Link>
-          {isAdmin && (
+          {(
             <details style={{ marginTop: 8 }}>
               <summary className="sub" style={{ cursor: 'pointer', padding: '4px 10px', fontSize: 13 }}>+ רשימה חדשה</summary>
               <form action={createTopicAction} className="stack" style={{ padding: '6px 4px', gap: 6 }}>
@@ -159,36 +185,83 @@ export default async function TasksPage({ searchParams }) {
               </form>
             </details>
           )}
-          {isAdmin && topicById[f.list] && (
-            <form action={deleteTopicAction} style={{ padding: '6px 10px' }}>
-              <input type="hidden" name="id" value={f.list} />
-              <Submit className="btn btn-sm btn-danger" confirm={`למחוק את הרשימה "${current.name}"? המשימות יעברו ל"ללא רשימה"`}><Icon name="trash" size={13} />מחיקת הרשימה</Submit>
-            </form>
-          )}
         </nav>
 
         <div style={{ minWidth: 0 }}>
-          <form className="row" style={{ gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
-            {f.list && <input type="hidden" name="list" value={f.list} />}
-            {f.view === 'kanban' && <input type="hidden" name="view" value="kanban" />}
-            {['late', 'week', 'high'].map((k) => f[k] && <input key={k} type="hidden" name={k} value="1" />)}
-            <input className="input" name="q" defaultValue={f.q} placeholder="חיפוש משימה..." style={{ flex: 1, minWidth: 160 }} />
-            <select className="input" name="status" defaultValue={f.status} style={{ width: 130 }}>{STATUS_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            {canPick && <select className="input" name="who" defaultValue={f.who} style={{ width: 150 }}><option value="">{isAdmin ? 'כל העובדים' : 'אני והצוות שלי'}</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select>}
-            <button className="btn btn-sm">סינון</button>
-          </form>
-          <div className="spread" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-            <div className="row" style={{ gap: 6 }}>
-              <Link href={qs({ late: !f.late })} className={`chip ${f.late ? 'chip-danger' : ''}`}>באיחור · {lateCount}</Link>
-              <Link href={qs({ week: !f.week })} className={`chip ${f.week ? 'chip-primary' : ''}`}>השבוע</Link>
-              <Link href={qs({ high: !f.high })} className={`chip ${f.high ? 'chip-primary' : ''}`}>עדיפות גבוהה</Link>
-              {(f.q || f.status !== 'active' || f.who || f.late || f.week || f.high) && <Link href={qs({ q: '', status: 'active', who: '', late: false, week: false, high: false })} className="sub" style={{ fontSize: 13 }}>ניקוי</Link>}
+          {canManage(current) || (current?.owner_id && current.members.some((m) => m.id === me.id)) ? (
+            <div className="list-head">
+              <span className={`dot dot-${current.color}`} /><b>{current.name}</b>
+              <span className="sub" style={{ fontSize: 12.5 }}>{current.owner_name ? `בעלים: ${current.owner_name}` : 'רשימה ציבורית'}</span>
+              <span className="avatars">{current.members.slice(0, 5).map((m) => <span key={m.id} className="avatar" title={m.name}>{initials(m.name)}</span>)}</span>
+              <span style={{ marginInlineStart: 'auto' }} className="row">
+                {canManage(current) ? (<>
+                  <details className="hd-pop">
+                    <summary className="btn btn-sm"><Icon name="share" size={14} />שיתוף{current.members.length > 0 && ` · ${current.members.length}`}</summary>
+                    <div className="hd-pop-body">
+                      <b style={{ fontSize: 14 }}>שיתוף הרשימה "{current.name}"</b>
+                      <div className="sub" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>משתמשים משותפים רואים ועורכים את כל המשימות ברשימה</div>
+                      {current.members.length === 0 && <div className="sub" style={{ fontSize: 13 }}>הרשימה עדיין לא משותפת</div>}
+                      {current.members.map((m) => (
+                        <div key={m.id} className="check-item"><span className="avatar">{initials(m.name)}</span><span style={{ flex: 1 }}>{m.name}</span>
+                          <form action={unshareTopicAction}><input type="hidden" name="id" value={current.id} /><input type="hidden" name="user_id" value={m.id} />
+                            <Submit className="icon-btn" title="הסרת שיתוף" confirm={`להסיר את ${m.name} מהרשימה?`}><Icon name="x" size={13} /></Submit></form></div>
+                      ))}
+                      <form action={shareTopicAction} className="stack" style={{ gap: 6, marginTop: 8 }}>
+                        <input type="hidden" name="id" value={current.id} />
+                        <div className="share-pick">{allUsers.filter((u) => u.id !== current.owner_id && u.id !== me.id && !current.members.some((m) => m.id === u.id)).map((u) => (
+                          <label key={u.id} className="check"><input type="checkbox" name="user_id" value={u.id} />{u.full_name}</label>))}</div>
+                        <div className="spread"><label className="check"><input type="checkbox" name="notify" defaultChecked />שליחת התראה</label><Submit className="btn btn-sm btn-primary">שיתוף</Submit></div>
+                      </form>
+                    </div>
+                  </details>
+                  <details className="hd-pop">
+                    <summary className="icon-btn" title="הגדרות רשימה"><Icon name="settings" size={15} /></summary>
+                    <div className="hd-pop-body">
+                      <form action={renameTopicAction} className="stack" style={{ gap: 6 }}>
+                        <input type="hidden" name="id" value={current.id} />
+                        <input className="input" name="name" defaultValue={current.name} required aria-label="שם הרשימה" />
+                        <select className="input" name="color" defaultValue={current.color}>{Object.entries(LIST_COLORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                        <Submit className="btn btn-sm">שמירה</Submit>
+                      </form>
+                      <form action={deleteTopicAction} style={{ marginTop: 8 }}><input type="hidden" name="id" value={current.id} />
+                        <Submit className="btn btn-sm btn-danger" confirm={`למחוק את הרשימה "${current.name}"? המשימות יעברו ל"ללא רשימה"`}><Icon name="trash" size={13} />מחיקת הרשימה</Submit></form>
+                    </div>
+                  </details>
+                </>) : (
+                  <form action={unshareTopicAction}><input type="hidden" name="id" value={current.id} /><input type="hidden" name="user_id" value={me.id} />
+                    <Submit className="btn btn-sm" confirm="לצאת מהרשימה המשותפת?">יציאה מהרשימה</Submit></form>
+                )}
+              </span>
             </div>
+          ) : null}
+          <div className="filter-bar">
+            <SearchBox placeholder="חיפוש משימה…" />
+            <details className="hd-pop">
+              <summary className={`btn btn-sm ${fCount ? 'btn-on' : ''}`}><Icon name="filter" size={14} />סינון{fCount > 0 && <span className="hd-badge" style={{ position: 'static', marginInlineStart: 4 }}>{fCount}</span>}</summary>
+              <div className="hd-pop-body stack" style={{ gap: 10 }}>
+                <ParamSelect name="status" label="סטטוס" value={f.status} empty="active" options={STATUS_FILTERS} />
+                <ParamSelect name="pri" label="עדיפות" value={f.pri} options={[['', 'כל העדיפויות'], ...Object.entries(PRIORITY_LABEL)]} />
+                {canPick && <ParamSelect name="who" label="אחראי" value={f.who} options={[['', isAdmin ? 'כל העובדים' : 'אני והצוות שלי'], ...users.map((u) => [String(u.id), u.full_name])]} />}
+                <div className="spread"><span className="sub" style={{ fontSize: 12.5 }}>{tasks.length} תוצאות</span>{active.length > 0 && <Link href={clearAll} className="sub" style={{ color: 'var(--primary)', fontSize: 13 }}>נקה הכל</Link>}</div>
+              </div>
+            </details>
+            <div className="qchips">
+              <Link href={qs({ late: !f.late })} className={`qchip ${f.late ? 'on danger' : ''}`} aria-pressed={f.late}>באיחור{lateCount > 0 && ` · ${lateCount}`}</Link>
+              <Link href={qs({ week: !f.week })} className={`qchip ${f.week ? 'on' : ''}`} aria-pressed={f.week}>השבוע</Link>
+              <Link href={qs({ high: !f.high })} className={`qchip ${f.high ? 'on' : ''}`} aria-pressed={f.high}>עדיפות גבוהה</Link>
+            </div>
+            <span style={{ flex: 1 }} />
             <nav className="tabs" aria-label="תצוגה">
               <Link href={qs({ view: 'list' })} className={f.view === 'list' ? 'on' : ''}><Icon name="list" size={14} />רשימה</Link>
               <Link href={qs({ view: 'kanban' })} className={f.view === 'kanban' ? 'on' : ''}><Icon name="kanban" size={14} />קנבן</Link>
             </nav>
           </div>
+          {active.length > 0 && (
+            <div className="active-chips">
+              {active.map((a) => <Link key={a.k} href={qs(a.o)} className="achip">{a.l}<Icon name="x" size={11} /></Link>)}
+              <Link href={clearAll} className="sub" style={{ color: 'var(--primary)', fontSize: 12.5 }}>נקה הכל</Link>
+            </div>
+          )}
 
           {f.view === 'list' ? (
             tasks.length === 0 ? <div className="card empty">אין משימות להצגה</div> : (

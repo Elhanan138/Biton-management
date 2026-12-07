@@ -1,20 +1,18 @@
-import Link from 'next/link';
+import SubNav from './SubNav';
 
-// לשוניות "הגדרות" לאדמין — מרכזות את כל עמודי ההגדרה במקום אחד
+// תתי-עמודים של "הגדרות" לאדמין
 const TABS = [
-  ['/admin/settings', 'שכר ושעות נוספות'],
-  ['/admin/events', 'עדכונים ואירועים'],
-  ['/admin/onboarding', 'קליטת עובד'],
-  ['/admin/theme', 'ערכת נושא'],
-  ['/admin/audit', 'יומן שינויים'],
+  { href: '/admin/settings', label: 'שכר ושעות נוספות', icon: 'wallet' },
+  { href: '/admin/events', label: 'עדכונים ואירועים', icon: 'bell' },
+  { href: '/admin/onboarding', label: 'קליטת עובד', icon: 'checklist' },
+  { href: '/admin/theme', label: 'ערכת נושא', icon: 'palette' },
+  { href: '/admin/audit', label: 'יומן שינויים', icon: 'history' },
 ];
 export default function SettingsTabs({ active }) {
   return (
     <div className="settings-head">
       <h1>הגדרות <span className="chip chip-primary" style={{ verticalAlign: 'middle' }}>אדמין</span></h1>
-      <nav className="tabs" aria-label="הגדרות">
-        {TABS.map(([href, label]) => <Link key={href} href={href} className={href === active ? 'on' : ''}>{label}</Link>)}
-      </nav>
+      <SubNav items={TABS} active={active} label="הגדרות" />
     </div>
   );
 }

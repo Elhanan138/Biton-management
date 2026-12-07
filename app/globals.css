@@ -283,3 +283,43 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 .print-doc .sign { margin-top: 18px; font-size: 13px; }
 .btn-warning { background: var(--warning-muted); color: var(--warning); border-color: transparent; }
 @media print { .no-print { display: none !important; } .print-page { break-before: page; } .print-doc { padding: 0; } @page { margin: 14mm; } }
+.hd-pop > summary { position: relative; }
+.hd-badge { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: #fff; font-size: 10px; line-height: 16px; text-align: center; font-weight: 600; }
+.btn.busy { opacity: .6; pointer-events: none; }
+
+/* סינון בסגנון Blossom */
+.filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.search-box { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--muted-fg); flex: 1; min-width: 180px; max-width: 340px; }
+.search-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-muted); }
+.search-box input { border: 0; outline: 0; background: none; flex: 1; font: inherit; color: var(--foreground); min-width: 0; }
+.search-box button { border: 0; background: none; color: var(--muted-fg); cursor: pointer; display: inline-flex; }
+.fsel { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted-fg); }
+.btn-on { border-color: var(--primary); color: var(--primary); background: var(--primary-muted); }
+.qchips { display: flex; gap: 4px; }
+.qchip { height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; background: var(--muted); color: var(--muted-fg); white-space: nowrap; }
+.qchip:hover { color: var(--foreground); }
+.qchip.on { background: var(--primary); color: #fff; }
+.qchip.on.danger { background: var(--destructive); }
+.active-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 12px; }
+.achip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--primary-muted); color: var(--primary); font-size: 12px; font-weight: 500; }
+.achip:hover { color: var(--destructive); }
+.list-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.avatars { display: inline-flex; }
+.avatars .avatar { width: 24px; height: 24px; font-size: 10px; border: 2px solid var(--card); margin-inline-start: -6px; }
+.share-pick { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; }
+.list-head .hd-pop-body { left: auto; inset-inline-end: 0; }
+
+/* ניווט תתי-עמודים */
+.subnav-dd { display: none; position: relative; }
+.subnav-dd > summary { list-style: none; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
+.subnav-dd > summary::-webkit-details-marker { display: none; }
+.subnav-dd > summary .ic { color: var(--primary); }
+.subnav-dd > summary b { font-size: 16px; font-weight: 600; flex: 1; }
+.subnav-dd > summary .chev { color: var(--muted-fg); transition: transform .2s; }
+.subnav-dd[open] > summary .chev { transform: rotate(180deg); }
+.subnav-menu { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 40; padding: 6px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / .12); }
+.subnav-menu a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; font-size: 15px; color: var(--foreground); }
+.subnav-menu a:hover { background: var(--muted); }
+.subnav-menu a.on { color: var(--primary); font-weight: 600; }
+.subnav-menu a .ok { margin-inline-start: auto; color: var(--primary); }
+@media (max-width: 768px) { .subnav-tabs { display: none; } .subnav-dd { display: block; } }
