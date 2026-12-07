@@ -8,6 +8,8 @@ import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
 import AutoSelect from '@/components/AutoSelect';
+import TaskPanel from '@/components/TaskPanel';
+import NotifyPreview from '@/components/NotifyPreview';
 
 const STATUS_FILTERS = [['active', 'פעילות'], ['all', 'הכל'], ...Object.entries(STATUS_LABEL)];
 
@@ -28,6 +30,7 @@ export default async function TasksPage({ searchParams }) {
     q: (sp.q || '').trim(),
     who: isAdmin && sp.who ? String(Number(sp.who) || '') : '',
     late: sp.late === '1', week: sp.week === '1', high: sp.high === '1',
+    task: sp.task ? String(Number(sp.task) || '') : '',
   };
   const qs = (o) => {
     const p = new URLSearchParams();
@@ -39,6 +42,7 @@ export default async function TasksPage({ searchParams }) {
     return s ? `/tasks?${s}` : '/tasks';
   };
   const here = qs({});
+  const listUrl = qs({ task: '' });
 
   const params = [me.id];
   let where = taskScope(me);
@@ -113,7 +117,7 @@ export default async function TasksPage({ searchParams }) {
         <details className="inline" style={{ position: 'relative' }}>
           <summary className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</summary>
           <form action={createTaskAction} className="card" style={{ marginTop: 8, width: 'min(520px, 92vw)', position: 'absolute', insetInlineEnd: 0, top: '100%', zIndex: 15 }}>
-            <input type="hidden" name="back" value={here} />
+            <input type="hidden" name="back" value={listUrl} />
             <div className="form-grid">
               <div className="field full"><label>כותרת</label><input className="input" name="title" required /></div>
               <div className="field"><label>רשימה</label>
@@ -121,6 +125,7 @@ export default async function TasksPage({ searchParams }) {
               {isAdmin && <div className="field"><label>אחראי</label>
                 <select className="input" name="assignee_id" defaultValue=""><option value="">ללא</option>{users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>}
               <div className="field"><label>תאריך יעד</label><input className="input" type="date" name="due_date" /></div>
+              {isAdmin && <div className="field full sub row" style={{ fontSize: 12.5, gap: 4 }}><NotifyPreview title="משימה חדשה: {title}" body={`הוקצתה לך ע״י ${me.full_name}`} link="/tasks" recipients="{assignee_id}" />האחראי יקבל התראה ומייל</div>}
               <div className="field"><label>עדיפות</label>
                 <select className="input" name="priority" defaultValue="medium">{Object.entries(PRIORITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
               <div className="field full"><label>תיאור</label><textarea className="input" name="description" /></div>
@@ -187,7 +192,7 @@ export default async function TasksPage({ searchParams }) {
                 {tasks.map((t) => (
                   <div key={t.id} className="task-row">
                     <DoneCircle t={t} />
-                    <Link href={`/tasks/${t.id}`}>
+                    <Link href={qs({ task: String(t.id) })} scroll={false}>
                       <span style={{ minWidth: 0 }}>
                         <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none', color: t.status === 'done' ? 'var(--muted-fg)' : undefined }}>{t.title}</span>
                         <Meta t={t} />
@@ -212,7 +217,7 @@ export default async function TasksPage({ searchParams }) {
                       <div key={t.id} className="kcard" style={{ opacity: s === 'done' ? 0.65 : 1 }}>
                         <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
                           <DoneCircle t={t} />
-                          <Link href={`/tasks/${t.id}`} style={{ flex: 1, minWidth: 0, fontWeight: 500, fontSize: 14, textDecoration: s === 'done' ? 'line-through' : 'none' }}>{t.title}</Link>
+                          <Link href={qs({ task: String(t.id) })} scroll={false} style={{ flex: 1, minWidth: 0, fontWeight: 500, fontSize: 14, textDecoration: s === 'done' ? 'line-through' : 'none' }}>{t.title}</Link>
                         </div>
                         <Meta t={t} />
                         <div className="spread" style={{ marginTop: 8 }}>
@@ -231,6 +236,7 @@ export default async function TasksPage({ searchParams }) {
           )}
         </div>
       </div>
+      {f.task && <TaskPanel me={me} id={Number(f.task)} self={here} close={listUrl} />}
     </>
   );
 }

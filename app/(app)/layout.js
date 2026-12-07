@@ -43,7 +43,8 @@ export default async function AppLayout({ children }) {
       items: [
         { href: '/admin/live', label: 'מי במשמרת עכשיו', icon: 'live', count: 0 },
         { href: '/admin/reports', label: 'דוחות שעות ושכר', icon: 'chart' },
-        { href: '/admin/users', label: 'עובדים והרשאות', icon: 'users' },
+        { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
+        { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },
         { href: '/admin/theme', label: 'ערכת נושא', icon: 'palette' },
         { href: '/admin/settings', label: 'הגדרות שכר', icon: 'settings' },
         { href: '/admin/audit', label: 'יומן שינויים', icon: 'history' },

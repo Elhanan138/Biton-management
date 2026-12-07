@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { randomBytes } from 'node:crypto';
 import { q, one } from '@/lib/db';
 import { requireAdmin, hashPassword, startSession } from '@/lib/auth';
-import { audit, back, str, readUpload } from '@/lib/server';
+import { audit, back, str, intOrNull, readUpload } from '@/lib/server';
 import { sendEmail } from '@/lib/email';
 
 // סיסמה זמנית מוצגת פעם אחת דרך עוגייה קצרת-חיים (לא ב-URL)
@@ -161,4 +161,25 @@ export async function saveSettingsAction(fd) {
   await audit(me.id, 'update', 'settings', 1, before, { ot1_rate: ot1, ot2_rate: ot2, ot1_hours: h1 });
   revalidatePath('/', 'layout');
   back('/admin/settings', { msg: 'ההגדרות נשמרו' });
+}
+
+// שיוך היררכיה: מנהל ישיר, תפקיד ומחלקה (מעמוד הצוות)
+export async function updateTeamMemberAction(fd) {
+  const me = await requireAdmin();
+  const id = intOrNull(fd.get('id'));
+  const before = await one(`select id, full_name, manager_id, job_title, department from users where id = $1`, [id]);
+  if (!before) back('/admin/team', { err: 'עובד לא נמצא' });
+  let manager = intOrNull(fd.get('manager_id'));
+  if (manager) {
+    // מונע מעגל: המנהל החדש לא יכול להיות העובד עצמו או מישהו שמתחתיו
+    const bad = await one(
+      `with recursive sub as (select id from users where id = $1 union select u.id from users u join sub on u.manager_id = sub.id)
+       select 1 from sub where id = $2`, [id, manager]);
+    if (bad) back('/admin/team', { err: `לא ניתן: זה יוצר מעגל בהיררכיה של ${before.full_name}` });
+  }
+  const next = { manager_id: manager, job_title: str(fd, 'job_title', 100) || null, department: str(fd, 'department', 100) || null };
+  await q(`update users set manager_id = $1, job_title = $2, department = $3 where id = $4`, [next.manager_id, next.job_title, next.department, id]);
+  await audit(me.id, 'update_hierarchy', 'user', id, { manager_id: before.manager_id, job_title: before.job_title, department: before.department }, next);
+  revalidatePath('/admin/team');
+  back('/admin/team', { msg: `עודכן: ${before.full_name}` });
 }

@@ -84,7 +84,7 @@ export default async function Home({ searchParams }) {
                 const late = t.due_date && isoDate(t.due_date) < today;
                 const isToday = t.due_date && isoDate(t.due_date) === today;
                 return (
-                  <Link key={t.id} href={`/tasks/${t.id}`} className="list-row">
+                  <Link key={t.id} href={`/tasks?task=${t.id}`} className="list-row">
                     <span>{t.title}{t.topic && <span className="sub"> · {t.topic}</span>}</span>
                     {due ? <span className={`chip ${late ? 'chip-danger' : isToday ? 'chip-warning' : ''}`}>{late ? 'באיחור' : isToday ? 'היום' : due}</span>
                       : <span className="chip">{STATUS_LABEL[t.status]}</span>}

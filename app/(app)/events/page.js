@@ -6,6 +6,7 @@ import { createEventAction, deleteEventAction } from '@/app/actions/org';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import NotifyPreview from '@/components/NotifyPreview';
 
 export default async function EventsPage({ searchParams }) {
   const sp = await searchParams;
@@ -24,7 +25,7 @@ export default async function EventsPage({ searchParams }) {
             <div className="field"><label>כותרת</label><input className="input" name="title" required placeholder="ערב צוות" /></div>
             <div className="field"><label>תאריך</label><input className="input" type="date" name="event_date" required /></div>
             <div className="field full"><label>פרטים</label><textarea className="input" name="description" /></div>
-            <label className="check full"><input type="checkbox" name="notify" defaultChecked />לשלוח התראה לכל העובדים</label>
+            <div className="full row" style={{ gap: 4 }}><label className="check"><input type="checkbox" name="notify" defaultChecked />לשלוח התראה לכל העובדים</label><NotifyPreview title="אירוע חדש: {title}" body={"{event_date}\n{description}"} link="/events" recipients="כל העובדים" /></div>
             <div className="full"><Submit>הוספה</Submit></div>
           </form>
           <p className="sub" style={{ marginBottom: 0 }}>ימי הולדת נלקחים אוטומטית מכרטיס העובד.</p>

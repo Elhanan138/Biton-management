@@ -192,3 +192,7 @@ alter table tasks alter column status set default 'not_started';
 alter table tasks add constraint tasks_status_check check (status in ('not_started','in_progress','stuck','done'));
 alter table tasks drop constraint if exists tasks_priority_check;
 alter table tasks add constraint tasks_priority_check check (priority in ('low','medium','high','urgent'));
+
+-- היררכיה ארגונית
+alter table users add column if not exists manager_id int references users(id) on delete set null;
+alter table users add column if not exists department text;

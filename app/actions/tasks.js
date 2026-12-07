@@ -10,7 +10,7 @@ const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 const COLORS = ['neutral', 'primary', 'info', 'warning', 'destructive'];
 const DONE_SQL = `completed_at = case when status = 'done' then coalesce(completed_at, now()) else null end`;
-const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); return b.startsWith('/tasks') ? b : fallback; };
+const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); return b.startsWith('/tasks') && !b.startsWith('//') ? b : fallback; };
 
 async function notifyStatus(me, t, status) {
   const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);
@@ -31,7 +31,7 @@ export async function setStatusAction(fd) {
     await notifyStatus(me, t, status);
   }
   revalidatePath('/', 'layout');
-  back(backTo(fd, `/tasks/${id}`));
+  back(backTo(fd, `/tasks?task=${id}`));
 }
 
 // צ'קליסט: הוספה / סימון / מחיקה של פריט
@@ -50,7 +50,7 @@ export async function checklistAction(fd) {
   else if (op === 'remove') items = items.filter((i) => i.id !== iid);
   await q(`update tasks set checklist = $1::jsonb, updated_at = now() where id = $2`, [JSON.stringify(items), id]);
   revalidatePath('/tasks', 'layout');
-  back(backTo(fd, `/tasks/${id}`));
+  back(backTo(fd, `/tasks?task=${id}`));
 }
 const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 
@@ -77,7 +77,8 @@ export async function createTaskAction(fd) {
     await notify([assignee], { title: `משימה חדשה: ${title}`, body: `הוקצתה לך ע״י ${me.full_name}`, link: `/tasks/${t.id}` });
   }
   revalidatePath('/', 'layout');
-  back(backTo(fd, `/tasks/${t.id}`), { msg: 'המשימה נוצרה' });
+  const u = new URL(backTo(fd, '/tasks'), 'http://x'); u.searchParams.set('task', t.id);
+  back(u.pathname + u.search, { msg: 'המשימה נוצרה' });
 }
 
 export async function updateTaskAction(fd) {
@@ -117,7 +118,7 @@ export async function updateTaskAction(fd) {
   }
   if (status !== t.status) await notifyStatus(me, t, status);
   revalidatePath('/', 'layout');
-  back(`/tasks/${id}`, { msg: 'נשמר' });
+  back(backTo(fd, `/tasks?task=${id}`));
 }
 
 export async function deleteTaskAction(fd) {
@@ -128,7 +129,7 @@ export async function deleteTaskAction(fd) {
   await q(`delete from tasks where id = $1`, [id]);
   await audit(me.id, 'delete', 'task', id, { title: t.title, assignee_id: t.assignee_id }, null);
   revalidatePath('/', 'layout');
-  back('/tasks', { msg: 'המשימה נמחקה' });
+  back(backTo(fd, '/tasks'), { msg: 'המשימה נמחקה' });
 }
 
 export async function addCommentAction(fd) {
@@ -137,7 +138,7 @@ export async function addCommentAction(fd) {
   const t = await getVisibleTask(me, id);
   if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
   const body = str(fd, 'body', 4000);
-  if (!body) back(`/tasks/${id}`, { err: 'התגובה ריקה' });
+  if (!body) back(backTo(fd, `/tasks?task=${id}`), { err: 'התגובה ריקה' });
   await q(`insert into task_comments (task_id, user_id, body) values ($1,$2,$3)`, [id, me.id, body]);
   // תיוג @שם — מוסיף את המתויג כצופה במשימה ושולח לו התראה
   const users = await q(`select id, full_name from users where active order by length(full_name) desc`);
@@ -152,7 +153,7 @@ export async function addCommentAction(fd) {
   await notify(others, { title: `תגובה חדשה: ${t.title}`, body: `${me.full_name}: ${body}`, link: `/tasks/${id}`, email: false });
   await audit(me.id, 'comment', 'task', id, null, { mentioned });
   revalidatePath(`/tasks/${id}`);
-  back(`/tasks/${id}`);
+  back(backTo(fd, `/tasks?task=${id}`));
 }
 
 export async function deleteCommentAction(fd) {
@@ -162,7 +163,7 @@ export async function deleteCommentAction(fd) {
   if (!c || (me.role !== 'admin' && c.user_id !== me.id)) back('/tasks', { err: 'אין הרשאה' });
   await q(`delete from task_comments where id = $1`, [cid]);
   await audit(me.id, 'delete_comment', 'task', c.task_id, { body: c.body }, null);
-  back(`/tasks/${c.task_id}`);
+  back(backTo(fd, `/tasks?task=${c.task_id}`));
 }
 
 export async function uploadAttachmentAction(fd) {
@@ -171,13 +172,13 @@ export async function uploadAttachmentAction(fd) {
   const t = await getVisibleTask(me, id);
   if (!t) back('/tasks', { err: 'משימה לא נמצאה' });
   const f = await readUpload(fd.get('file'));
-  if (f.error) back(`/tasks/${id}`, { err: f.error });
+  if (f.error) back(backTo(fd, `/tasks?task=${id}`), { err: f.error });
   const a = await one(
     `insert into task_attachments (task_id, name, mime, size, data, uploaded_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [id, f.name, f.mime, f.size, f.data, me.id]
   );
   await audit(me.id, 'attach', 'task', id, null, { file: f.name, attachment_id: a.id });
-  back(`/tasks/${id}`, { msg: 'הקובץ צורף' });
+  back(backTo(fd, `/tasks?task=${id}`), { msg: 'הקובץ צורף' });
 }
 
 export async function deleteAttachmentAction(fd) {
@@ -186,10 +187,10 @@ export async function deleteAttachmentAction(fd) {
   const a = await one(`select id, task_id, name, uploaded_by from task_attachments where id = $1`, [aid]);
   if (!a) back('/tasks');
   const t = await getVisibleTask(me, a.task_id);
-  if (!t || (me.role !== 'admin' && a.uploaded_by !== me.id)) back(`/tasks/${a.task_id}`, { err: 'אין הרשאה' });
+  if (!t || (me.role !== 'admin' && a.uploaded_by !== me.id)) back(backTo(fd, `/tasks?task=${a.task_id}`), { err: 'אין הרשאה' });
   await q(`delete from task_attachments where id = $1`, [aid]);
   await audit(me.id, 'delete_attachment', 'task', a.task_id, { file: a.name }, null);
-  back(`/tasks/${a.task_id}`, { msg: 'הקובץ נמחק' });
+  back(backTo(fd, `/tasks?task=${a.task_id}`), { msg: 'הקובץ נמחק' });
 }
 
 export async function createTopicAction(fd) {
