@@ -8,17 +8,16 @@ function isActive(path, href, match = []) {
   return [href, ...match].some((h) => (h === '/' ? path === '/' : path === h || path.startsWith(h + '/')));
 }
 
-export default function Shell({ user, org, logoUrl, groups, unread, children, logoutAction }) {
+export default function Shell({ user, org, logoUrl, groups, unread, children, logoutAction, settings, clockOpen, clockAction }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
   const initial = (org || 'פ').trim()[0];
-  const bottom = [
-    { href: '/', label: 'בית', icon: 'home' },
-    { href: '/attendance', label: 'נוכחות', icon: 'clock' },
-    { href: '/tasks', label: 'משימות', icon: 'tasks' },
-    { href: '/documents', label: 'מסמכים', icon: 'folder' },
-  ];
+  const tab = (it) => (
+    <Link key={it.href} href={it.href} className={isActive(path, it.href) ? 'active' : ''}>
+      <span className="bn-ic"><Icon name={it.icon} size={22} />{it.badge > 0 && <span className="badge-count">{it.badge > 99 ? '99+' : it.badge}</span>}</span>{it.label}
+    </Link>
+  );
   return (
     <div className={`shell${open ? ' open' : ''}`}>
       <div className="drawer-backdrop" onClick={() => setOpen(false)} />
@@ -41,6 +40,16 @@ export default function Shell({ user, org, logoUrl, groups, unread, children, lo
             </div>
           ))}
         </nav>
+        <div className="nav nav-foot">
+          {settings && (
+            <Link href={settings.href} className={isActive(path, settings.href, settings.match) ? 'active' : ''}>
+              <Icon name={settings.icon} /><span style={{ flex: 1 }}>{settings.label}</span>
+            </Link>
+          )}
+          <form action={logoutAction}>
+            <button type="submit"><Icon name="logout" /><span style={{ flex: 1 }}>התנתקות</span></button>
+          </form>
+        </div>
       </aside>
       <div className="main">
         <header className="topbar">
@@ -59,20 +68,22 @@ export default function Shell({ user, org, logoUrl, groups, unread, children, lo
               <Icon name="bell" size={20} />
               {unread > 0 && <span className="badge-count">{unread > 99 ? '99+' : unread}</span>}
             </Link>
-            <form action={logoutAction}>
-              <button className="icon-btn" aria-label="יציאה מהמערכת" title="יציאה מהמערכת"><Icon name="logout" size={20} /></button>
-            </form>
           </div>
         </header>
         <main className="content">{children}</main>
       </div>
       <nav className="bottomnav">
-        {bottom.map((it) => (
-          <Link key={it.href} href={it.href} className={isActive(path, it.href, it.match) ? 'active' : ''}>
-            <Icon name={it.icon} size={21} />{it.label}
-          </Link>
-        ))}
-        <a href="#" onClick={(e) => { e.preventDefault(); setOpen(true); }}><Icon name="more" size={21} />עוד</a>
+        {tab({ href: '/', label: 'בית', icon: 'home' })}
+        {tab({ href: '/tasks', label: 'משימות', icon: 'tasks' })}
+        <form action={clockAction} className="bn-fab">
+          <input type="hidden" name="back" value={path} />
+          <button type="submit" className={clockOpen ? 'on' : ''} onClick={(e) => { if (clockOpen && !window.confirm('לצאת מהמשמרת עכשיו?')) e.preventDefault(); }}>
+            <span className="fab-c"><Icon name={clockOpen ? 'logout' : 'login'} size={24} /></span>
+            {clockOpen ? 'יציאה ממשמרת' : 'כניסה למשמרת'}
+          </button>
+        </form>
+        {tab({ href: '/documents', label: 'מסמכים', icon: 'folder' })}
+        {tab({ href: '/notifications', label: 'התראות', icon: 'bell', badge: unread })}
       </nav>
     </div>
   );

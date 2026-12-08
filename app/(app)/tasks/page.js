@@ -106,6 +106,15 @@ export default async function TasksPage({ searchParams }) {
   const fCount = active.filter((a) => ['status', 'pri', 'who'].includes(a.k)).length;
   const clearAll = qs({ q: '', status: 'active', who: '', pri: '', late: false, week: false, high: false });
 
+  const GROUPS = [
+    ['late', 'באיחור', (t) => isLate(t)],
+    ['today', 'היום', (t) => t.status !== 'done' && due(t) === today],
+    ['week', 'השבוע', (t) => t.status !== 'done' && due(t) > today && due(t) <= weekEnd],
+    ['later', 'בהמשך', (t) => t.status !== 'done' && due(t) > weekEnd],
+    ['nodate', 'ללא תאריך יעד', (t) => t.status !== 'done' && !due(t)],
+    ['done', 'הושלמו', (t) => t.status === 'done'],
+  ];
+  const groups = GROUPS.map(([k, label, fn]) => ({ k, label, items: tasks.filter(fn) })).filter((g) => g.items.length);
   const Meta = ({ t }) => {
     const cl = Array.isArray(t.checklist) ? t.checklist : [];
     const d = due(t);
@@ -116,7 +125,7 @@ export default async function TasksPage({ searchParams }) {
         {cl.length > 0 && <span className="row" style={{ gap: 2 }}><Icon name="checklist" size={12} />{cl.filter((i) => i.done).length}/{cl.length}</span>}
         {t.comments > 0 && <span>{t.comments} תגובות</span>}
         {t.files > 0 && <span className="row" style={{ gap: 2 }}><Icon name="clip" size={12} />{t.files}</span>}
-        {d && <span className={isLate(t) ? 'chip chip-danger' : ''}>{isLate(t) ? 'באיחור · ' : <Icon name="calendar" size={12} />}{fmtDue(d)}</span>}
+        {d && <span className={isLate(t) ? 'chip chip-danger' : ''}>{!isLate(t) && <Icon name="calendar" size={12} />}{fmtDue(d)}</span>}
       </span>
     );
   };
@@ -137,12 +146,6 @@ export default async function TasksPage({ searchParams }) {
           <h1>{current ? current.name : 'משימות'}</h1>
           <div className="sub">{isAdmin ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
         </div>
-        <form action={createTaskAction}>
-          <input type="hidden" name="blank" value="1" /><input type="hidden" name="back" value={listUrl} />
-          {topicById[f.list] && <input type="hidden" name="topic_id" value={f.list} />}
-          {f.who && <input type="hidden" name="assignee_id" value={f.who} />}
-          <Submit className="btn btn-primary"><Icon name="plus" size={16} />משימה חדשה</Submit>
-        </form>
       </div>
 
       <div className="tasks-layout">
@@ -241,7 +244,7 @@ export default async function TasksPage({ searchParams }) {
             <span style={{ flex: 1 }} />
             <nav className="tabs" aria-label="תצוגה">
               <Link href={qs({ view: 'list' })} className={f.view === 'list' ? 'on' : ''}><Icon name="list" size={14} />רשימה</Link>
-              <Link href={qs({ view: 'kanban' })} className={f.view === 'kanban' ? 'on' : ''}><Icon name="kanban" size={14} />קנבן</Link>
+              <Link href={qs({ view: 'kanban' })} className={f.view === 'kanban' ? 'on' : ''}><Icon name="kanban" size={14} />לוח</Link>
             </nav>
           </div>
           {active.length > 0 && (
@@ -251,22 +254,36 @@ export default async function TasksPage({ searchParams }) {
             </div>
           )}
 
+          <form action={createTaskAction} className="quick-add">
+            <input type="hidden" name="back" value={listUrl} />
+            {topicById[f.list] && <input type="hidden" name="topic_id" value={f.list} />}
+            {f.who && <input type="hidden" name="assignee_id" value={f.who} />}
+            <Icon name="plus" size={20} />
+            <input name="title" required placeholder="משימה חדשה…" aria-label="כותרת משימה חדשה" />
+            <Submit className="btn btn-primary">הוספה</Submit>
+          </form>
+
           {f.view === 'list' ? (
             tasks.length === 0 ? <div className="card empty">אין משימות להצגה</div> : (
-              <div className="card">
-                {tasks.map((t) => (
-                  <div key={t.id} className="task-row">
-                    <DoneCircle t={t} />
-                    <Link href={qs({ task: String(t.id) })} scroll={false}>
-                      <span style={{ minWidth: 0 }}>
-                        <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none', color: t.status === 'done' ? 'var(--muted-fg)' : undefined }}>{t.title}</span>
-                        <Meta t={t} />
-                      </span>
-                      <span className="row" style={{ gap: 6, flexShrink: 0 }}>
-                        {['high', 'urgent'].includes(t.priority) && <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>}
-                        <span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>
-                      </span>
-                    </Link>
+              <div className="card task-groups">
+                {groups.map((g) => (
+                  <div key={g.k} className="tg">
+                    <div className={`tg-h ${g.k}`}><b>{g.label}</b><span className="sub">{g.items.length}</span></div>
+                    {g.items.map((t) => (
+                      <div key={t.id} className="task-row">
+                        <DoneCircle t={t} />
+                        <Link href={qs({ task: String(t.id) })} scroll={false}>
+                          <span style={{ minWidth: 0 }}>
+                            <span style={{ fontWeight: 600, textDecoration: t.status === 'done' ? 'line-through' : 'none', color: t.status === 'done' ? 'var(--muted-fg)' : undefined }}>{t.title}</span>
+                            <Meta t={t} />
+                          </span>
+                          <span className="row" style={{ gap: 6, flexShrink: 0 }}>
+                            {['high', 'urgent'].includes(t.priority) && <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>}
+                            {t.status !== 'not_started' && t.status !== 'done' && <span className={`chip ${STATUS_CHIP[t.status]}`}>{STATUS_LABEL[t.status]}</span>}
+                          </span>
+                        </Link>
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>

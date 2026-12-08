@@ -1,8 +1,9 @@
 import SubNav from './SubNav';
 
 // תתי-עמודים של "הגדרות" לאדמין
-const TABS = [
-  { href: '/admin/settings', label: 'שכר ושעות נוספות', icon: 'wallet' },
+export const TABS = [
+  { href: '/admin/settings', label: 'כל ההגדרות', icon: 'settings' },
+  { href: '/admin/settings/payroll', label: 'שכר ושעות נוספות', icon: 'wallet' },
   { href: '/admin/notifications', label: 'התראות', icon: 'bell' },
   { href: '/admin/events', label: 'עדכונים ואירועים', icon: 'calendar' },
   { href: '/admin/onboarding', label: 'קליטת עובד', icon: 'checklist' },

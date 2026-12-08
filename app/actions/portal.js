@@ -19,10 +19,10 @@ export async function savePortalLayoutAction(fd) {
   const j = i + Number(mv[1] || 0);
   if (i >= 0 && j >= 0 && j < order.length && i !== j) [order[i], order[j]] = [order[j], order[i]];
   const valid = new Set(WIDGETS.map((w) => w.id));
-  const L = { order, hidden: [], span: {}, limit: {} };
+  const L = { v: 2, order, hidden: [], span: {}, limit: {} };
   for (const w of cur) {
     if (fd.get(`show_${w.id}`) !== 'on') L.hidden.push(w.id);
-    if (['full', 'half'].includes(fd.get(`span_${w.id}`))) L.span[w.id] = fd.get(`span_${w.id}`);
+    if (['full', 'wide', 'half'].includes(fd.get(`span_${w.id}`))) L.span[w.id] = fd.get(`span_${w.id}`);
     const n = parseInt(fd.get(`limit_${w.id}`), 10);
     if (w.limit && n >= 1 && n <= 30) L.limit[w.id] = n;
   }

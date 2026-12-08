@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { initials, fmtHours } from '@/lib/util';
+import { initials, fmtHours, fmtTime } from '@/lib/util';
 import { updateTeamMemberAction } from '@/app/actions/admin';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
@@ -19,7 +19,11 @@ export default async function TeamPage({ searchParams }) {
        (select count(*)::int from tasks t where t.assignee_id = u.id and t.completed_at >= date_trunc('month', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem') as done_month,
        (select coalesce(sum(extract(epoch from (coalesce(s.clock_out, now()) - s.clock_in)) / 3600), 0)::float from shifts s
           where s.user_id = u.id and s.clock_in >= date_trunc('month', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem') as hours_month,
-       exists (select 1 from shifts s where s.user_id = u.id and s.clock_out is null) as on_shift
+       exists (select 1 from shifts s where s.user_id = u.id and s.clock_out is null) as on_shift,
+       (select min(s.clock_in) from shifts s where s.user_id = u.id and s.clock_out is null) as open_since,
+       (select coalesce(sum(extract(epoch from (coalesce(s.clock_out, now()) - s.clock_in)) / 3600), 0)::float from shifts s
+          where s.user_id = u.id and s.clock_in >= ((((now() at time zone 'Asia/Jerusalem')::date - extract(dow from now() at time zone 'Asia/Jerusalem')::int))::timestamp at time zone 'Asia/Jerusalem')) as hours_week,
+       u.daily_hours, u.work_days
      from users u where u.active order by u.full_name`
   );
   const byId = Object.fromEntries(users.map((u) => [u.id, u]));
@@ -60,6 +64,34 @@ export default async function TeamPage({ searchParams }) {
       <div className="page-head">
         <div><h1>הצוות שלי</h1><div className="sub">{users.length} עובדים פעילים · מבנה ארגוני ושיוך מנהלים</div></div>
         <Link href="/admin/users/new" className="btn btn-primary"><Icon name="plus" size={16} />הוספת עובד</Link>
+      </div>
+
+      <div className="card-title" style={{ marginBottom: 8 }}><h2>מי עובד עכשיו</h2><span className="sub">{users.filter((u) => u.on_shift).length} מתוך {users.length} במשמרת</span></div>
+      <div className="people">
+        {[...users].sort((a, b) => Number(b.on_shift) - Number(a.on_shift)).map((u) => {
+          const target = Number(u.daily_hours || 0) * (u.work_days || [0, 1, 2, 3, 4]).length;
+          const pct = target ? Math.min(100, Math.round((u.hours_week / target) * 100)) : 0;
+          return (
+            <article key={u.id} className={`card person ${u.on_shift ? 'on' : ''}`}>
+              <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                <span className="avatar person-av">{initials(u.full_name)}<i /></span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <Link href={`/admin/users/${u.id}`} style={{ fontWeight: 600, display: 'block' }}>{u.full_name}</Link>
+                  <div className={u.on_shift ? 'person-st' : 'sub'}>{u.on_shift ? `במשמרת מאז ${fmtTime(u.open_since)}` : 'לא במשמרת'}</div>
+                </div>
+              </div>
+              <div>
+                <div className="spread sub" style={{ fontSize: 13 }}><span>השבוע</span><span><b style={{ color: 'var(--foreground)' }}>{fmtHours(u.hours_week)}</b>{target ? ` / ${fmtHours(target)}` : ''}</span></div>
+                <div className="progress" style={{ marginTop: 4 }}><span style={{ width: `${pct}%`, background: 'var(--primary)' }} /></div>
+              </div>
+              <div className="sub" style={{ fontSize: 13 }}>{u.open_tasks} משימות פתוחות{u.late_tasks ? <span style={{ color: 'var(--destructive)' }}> · {u.late_tasks} באיחור</span> : ''}</div>
+              <div className="row" style={{ gap: 6 }}>
+                <Link href={`/attendance?user=${u.id}`} className="btn btn-sm" style={{ flex: 1 }}><Icon name="clock" size={14} />נוכחות</Link>
+                <Link href={`/tasks?who=${u.id}`} className="btn btn-sm" style={{ flex: 1 }}><Icon name="tasks" size={14} />משימות</Link>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
