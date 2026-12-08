@@ -10,6 +10,8 @@ import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
 import FileView from '@/components/FileView';
 import NotifyPreview from '@/components/NotifyPreview';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 
 const SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 
@@ -31,7 +33,8 @@ export default async function PayslipsPage({ searchParams }) {
   const years = [...new Set(rows.map((r) => r.period.slice(0, 4)))];
   const year = years.includes(sp.year) ? sp.year : years[0] || currentMonth().slice(0, 4);
   const inYear = rows.filter((r) => r.period.startsWith(year));
-  const periods = [...new Set(inYear.map((r) => r.period))];
+  const pg = paginate(inYear, sp.page);
+  const periods = [...new Set(pg.items.map((r) => r.period))];
   const prev = shiftMonth(currentMonth(), -1);
   const base = (o = {}) => {
     const p = new URLSearchParams();
@@ -136,13 +139,14 @@ export default async function PayslipsPage({ searchParams }) {
           )}
 
           {personal ? (
-            <div className="card">{inYear.map((r) => <Row key={r.id} r={r} />)}</div>
+            <div className="card">{pg.items.map((r) => <Row key={r.id} r={r} />)}<Pager p={pg} path="/payslips" params={sp} unit="תלושים" /></div>
           ) : periods.map((p) => (
             <div className="card" key={p}>
               <div className="card-title"><h2>{monthLabel(p)}</h2><span className="sub">{inYear.filter((r) => r.period === p).length} תלושים</span></div>
-              {inYear.filter((r) => r.period === p).map((r) => <Row key={r.id} r={r} />)}
+              {pg.items.filter((r) => r.period === p).map((r) => <Row key={r.id} r={r} />)}
             </div>
           ))}
+          <Pager p={pg} path="/payslips" params={sp} unit="תלושים" />
         </>
       )}
     </>

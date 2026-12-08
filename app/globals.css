@@ -745,3 +745,12 @@ a.kpi-t:hover { border-color: var(--primary); }
   .set-grid .set-tile { border: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--border); }
   .set-grid .set-tile:last-child { border-bottom: 0; }
 }
+
+/* חלוקה לעמודים */
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 2px 4px; }
+.pager-btns { display: flex; align-items: center; gap: 4px; }
+.pager .btn[aria-disabled] { opacity: .4; pointer-events: none; }
+.pager-n { min-width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: 10px; font-size: 14.5px; color: var(--foreground); }
+.pager-n:hover { background: var(--muted); }
+.pager-n.on { background: var(--primary); color: #fff; font-weight: 600; }
+@media (max-width: 860px) { .pager { justify-content: center; } .pager > .sub { width: 100%; text-align: center; } }

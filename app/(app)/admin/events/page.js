@@ -1,3 +1,5 @@
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import SettingsTabs from '@/components/SettingsTabs';
 import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
@@ -16,9 +18,10 @@ export default async function AdminEventsPage({ searchParams }) {
   await requireAdmin();
   const [items, updates, past] = await Promise.all([
     upcoming(90),
-    q(`select id, title, event_date, description, pinned from events where kind = 'update' order by pinned desc, event_date desc, id desc limit 30`),
+    q(`select id, title, event_date, description, pinned from events where kind = 'update' order by pinned desc, event_date desc, id desc limit 300`),
     q(`select id, title, event_date from events where kind = 'event' and event_date < $1::date order by event_date desc limit 10`, [todayIso()]),
   ]);
+  const upg = paginate(updates, sp.page, 10);
   const Del = ({ id }) => <form action={deleteEventAction}><input type="hidden" name="id" value={id} /><Submit className="icon-btn" confirm="למחוק?" title="מחיקה"><Icon name="trash" size={15} /></Submit></form>;
   return (
     <>
@@ -45,7 +48,7 @@ export default async function AdminEventsPage({ searchParams }) {
         <div className="card">
           <div className="card-title"><h3>עדכונים</h3><span className="chip">{updates.length}</span></div>
           {updates.length === 0 && <div className="empty">עוד לא פורסמו עדכונים</div>}
-          {updates.map((u) => (
+          {upg.items.map((u) => (
             <div key={u.id} className="list-row" style={{ alignItems: 'flex-start' }}>
               <span style={{ minWidth: 0 }}><span style={{ fontWeight: 500 }}>{u.pinned && '📌 '}{u.title}</span>
                 <div className="sub" style={{ fontSize: 12.5 }}>{fmtPlainDate(u.event_date)}</div>
@@ -56,6 +59,7 @@ export default async function AdminEventsPage({ searchParams }) {
               </span>
             </div>
           ))}
+          <Pager p={upg} path="/admin/events" params={sp} unit="עדכונים" />
         </div>
         <div className="card">
           <div className="card-title"><h3>אירועים וימי הולדת קרובים</h3></div>

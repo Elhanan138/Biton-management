@@ -5,6 +5,8 @@ import { fmtRelative, fmtDateTime, fmtTime, toLocalInput, todayIso } from '@/lib
 import { markAllReadAction } from '@/app/actions/org';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 
 // אייקון לפי היעד של ההתראה
 function kind(link = '') {
@@ -28,6 +30,7 @@ export default async function NotificationsPage({ searchParams }) {
   const rows = await q(`select * from notifications where user_id = $1 order by created_at desc limit 150`, [me.id]);
   const unread = rows.filter((r) => !r.read_at).length;
   const shown = onlyUnread ? rows.filter((r) => !r.read_at) : rows;
+  const pg = paginate(shown, sp.page);
   const today = todayIso(), yest = addDays(today, -1), week = addDays(today, -6);
   const day = (n) => toLocalInput(n.created_at).slice(0, 10);
   const groups = [
@@ -35,7 +38,7 @@ export default async function NotificationsPage({ searchParams }) {
     ['אתמול', (n) => day(n) === yest],
     ['השבוע', (n) => day(n) < yest && day(n) >= week],
     ['קודם', (n) => day(n) < week],
-  ].map(([label, fn]) => ({ label, items: shown.filter(fn) })).filter((g) => g.items.length);
+  ].map(([label, fn]) => ({ label, items: pg.items.filter(fn) })).filter((g) => g.items.length);
 
   return (
     <>
@@ -75,6 +78,7 @@ export default async function NotificationsPage({ searchParams }) {
           </div>
         </section>
       ))}
+      <Pager p={pg} path="/notifications" params={sp} unit="התראות" />
     </>
   );
 }

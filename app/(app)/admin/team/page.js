@@ -7,6 +7,9 @@ import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
 import AutoSelect from '@/components/AutoSelect';
+import SubNav from '@/components/SubNav';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 
 export default async function TeamPage({ searchParams }) {
   const sp = await searchParams;
@@ -57,6 +60,15 @@ export default async function TeamPage({ searchParams }) {
   const roots = kids(null);
   const managers = users.filter((u) => kids(u.id).length > 0);
   const rows = deptFilter ? users.filter((u) => (u.department || '') === deptFilter) : users;
+  const tab = ['teams', 'org', 'assign'].includes(sp.tab) ? sp.tab : 'now';
+  const TABS = [
+    { href: '/admin/team', label: 'מי עובד עכשיו', icon: 'live' },
+    { href: '/admin/team?tab=teams', label: 'סיכום צוותים', icon: 'chart' },
+    { href: '/admin/team?tab=org', label: 'מבנה ארגוני', icon: 'users' },
+    { href: '/admin/team?tab=assign', label: 'שיוך מנהלים ותפקידים', icon: 'edit' },
+  ];
+  const ppl = paginate([...users].sort((a, b) => Number(b.on_shift) - Number(a.on_shift) || a.full_name.localeCompare(b.full_name, 'he')), sp.page, 12);
+  const apg = paginate(rows, sp.page);
 
   return (
     <>
@@ -66,9 +78,12 @@ export default async function TeamPage({ searchParams }) {
         <Link href="/admin/users/new" className="btn btn-primary"><Icon name="plus" size={16} />הוספת עובד</Link>
       </div>
 
+      <div style={{ marginBottom: 16 }}><SubNav items={TABS} active={tab === 'now' ? '/admin/team' : `/admin/team?tab=${tab}`} label="הצוות שלי" /></div>
+
+      {tab === 'now' && (<>
       <div className="card-title" style={{ marginBottom: 8 }}><h2>מי עובד עכשיו</h2><span className="sub">{users.filter((u) => u.on_shift).length} מתוך {users.length} במשמרת</span></div>
       <div className="people">
-        {[...users].sort((a, b) => Number(b.on_shift) - Number(a.on_shift)).map((u) => {
+        {ppl.items.map((u) => {
           const target = Number(u.daily_hours || 0) * (u.work_days || [0, 1, 2, 3, 4]).length;
           const pct = target ? Math.min(100, Math.round((u.hours_week / target) * 100)) : 0;
           return (
@@ -93,9 +108,12 @@ export default async function TeamPage({ searchParams }) {
           );
         })}
       </div>
+      <Pager p={ppl} path="/admin/team" params={sp} unit="עובדים" />
+      </>)}
 
+      {tab === 'teams' && (
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-title"><h2>דשבורד צוותים</h2><span className="sub" style={{ fontSize: 13 }}>החודש · כולל כל הכפופים (ישירים ועקיפים)</span></div>
+        <div className="card-title"><h2>סיכום צוותים</h2><span className="sub" style={{ fontSize: 13 }}>החודש · כולל כל הכפופים (ישירים ועקיפים)</span></div>
         <div className="table-wrap"><table className="table">
           <thead><tr><th>צוות</th><th>אנשים</th><th>במשמרת</th><th>משימות פתוחות</th><th>באיחור</th><th>תקועות</th><th>הושלמו החודש</th><th>שעות החודש</th></tr></thead>
           <tbody>
@@ -117,20 +135,24 @@ export default async function TeamPage({ searchParams }) {
             })}
           </tbody>
         </table></div>
-        {managers.length === 0 && <div className="sub" style={{ fontSize: 13, marginTop: 8 }}>שייכו מנהלים ישירים למטה כדי לראות נתונים לפי צוות</div>}
+        {managers.length === 0 && <div className="sub" style={{ fontSize: 13, marginTop: 8 }}>שייכו מנהלים ישירים בלשונית "שיוך מנהלים ותפקידים" כדי לראות נתונים לפי צוות</div>}
       </div>
+      )}
 
-      <div className="stack">
+      {tab === 'org' && (
         <div className="card">
           <div className="card-title"><h2>מבנה ארגוני</h2></div>
           {users.length === 0 ? <div className="empty">אין עובדים</div> : <ul className="org-tree root">{roots.map((u) => <Node key={u.id} u={u} depth={0} />)}</ul>}
         </div>
+      )}
 
+      {tab === 'assign' && (
         <div className="card">
           <div className="card-title spread">
-            <h2>שיוך היררכיה</h2>
+            <h2>שיוך מנהלים ותפקידים</h2>
             {depts.length > 0 && (
               <form className="row" style={{ gap: 4 }}>
+                <input type="hidden" name="tab" value="assign" />
                 <AutoSelect className="input" name="dept" defaultValue={deptFilter} style={{ width: 150 }}>
                   <option value="">כל המחלקות</option>{depts.map((d) => <option key={d} value={d}>{d}</option>)}
                 </AutoSelect>
@@ -138,7 +160,7 @@ export default async function TeamPage({ searchParams }) {
             )}
           </div>
           <datalist id="depts">{depts.map((d) => <option key={d} value={d} />)}</datalist>
-          {rows.map((u) => {
+          {apg.items.map((u) => {
             const blocked = desc(u.id);
             return (
               <form key={u.id} action={updateTeamMemberAction} className="team-row">
@@ -158,8 +180,9 @@ export default async function TeamPage({ searchParams }) {
               </form>
             );
           })}
+          <Pager p={apg} path="/admin/team" params={sp} unit="עובדים" />
         </div>
-      </div>
+      )}
     </>
   );
 }

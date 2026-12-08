@@ -1,3 +1,5 @@
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import Link from 'next/link';
 import { getSettings } from '@/lib/server';
 import { teamMonth, isMonthLocked } from '@/lib/attendance';
@@ -39,7 +41,7 @@ export default async function Payroll({ sp, tabs }) {
             <thead><tr><th>עובד</th><th>ימים</th><th>שעות</th><th>רגילות</th><th>{Math.round(Number(s.ot1_rate) * 100)}%</th><th>{Math.round(Number(s.ot2_rate) * 100)}%</th><th>תעריף</th><th>שכר</th><th></th></tr></thead>
             <tbody>
               {rows.length === 0 && <tr><td colSpan={9} className="empty">אין עובדים</td></tr>}
-              {rows.map((r) => (
+              {paginate(rows, sp.page).items.map((r) => (
                 <tr key={r.user.id}>
                   <td><Link href={`/attendance?month=${month}&user=${r.user.id}`} className="row" style={{ gap: 8 }}><span className="avatar">{initials(r.user.full_name)}</span>
                     <span>{r.user.full_name}{!r.user.active && <span className="chip" style={{ marginInlineStart: 6 }}>לא פעיל</span>}{r.openCount > 0 && <span className="chip chip-primary" style={{ marginInlineStart: 6 }}>פתוחה</span>}</span></Link></td>
@@ -56,6 +58,7 @@ export default async function Payroll({ sp, tabs }) {
             </tbody>
           </table>
         </div>
+        <Pager p={paginate(rows, sp.page)} path="/admin/reports" params={sp} unit="עובדים" />
       </div>
       <p className="sub">משמרות פתוחות לא נספרות עד לסגירתן. לחיצה על עובד פותחת את פירוט המשמרות לעריכה.</p>
     </>

@@ -1,3 +1,5 @@
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
@@ -109,7 +111,7 @@ export default async function DevPage({ searchParams }) {
 
       {f.view === 'list' ? (
         items.length === 0 ? <div className="card empty">{all.length ? 'אין פריטים שתואמים לסינון' : 'עדיין אין פריטים · לחצו "פריט חדש"'}</div>
-          : <div className="card" style={{ padding: 6 }}>{items.map((t) => <Row key={t.id} t={t} />)}</div>
+          : <div className="card" style={{ padding: 6 }}>{paginate(items, sp.page).items.map((t) => <Row key={t.id} t={t} />)}<Pager p={paginate(items, sp.page)} path="/dev" params={{ ...sp, item: '' }} unit="פריטים" /></div>
       ) : (
         <div className="kanban">
           {[...DEV_STEPS, ['frozen', 'הוקפאה']].map(([s, l]) => {

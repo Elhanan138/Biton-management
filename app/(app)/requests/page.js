@@ -5,6 +5,8 @@ import { approveRequestAction, rejectRequestAction, cancelRequestAction, bulkApp
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 
 const chipFor = { pending: 'chip-warning', approved: 'chip-success', rejected: 'chip-danger' };
 const NOTES = ['אושר, תודה', 'נא לעדכן אותי מראש בפעם הבאה', 'השעות לא תואמות לסידור — נא לפנות אליי', 'חסר אישור מנהל ישיר'];
@@ -24,6 +26,8 @@ export default async function RequestsPage({ searchParams }) {
   const pending = rows.filter((r) => r.status === 'pending');
   const done = rows.filter((r) => r.status !== 'pending');
   const waited = (r) => { const h = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 3600e3); return h < 1 ? 'פחות משעה' : h < 24 ? (h === 1 ? 'שעה' : `${h} שעות`) : Math.floor(h / 24) === 1 ? 'יום' : `${Math.floor(h / 24)} ימים`; };
+  const pp = paginate(pending, sp.page, 10);
+  const hp = paginate(done, sp.hp);
   const old = (r) => Date.now() - new Date(r.created_at).getTime() > 24 * 3600e3;
 
   const Range = ({ a, b }) => (
@@ -85,14 +89,14 @@ export default async function RequestsPage({ searchParams }) {
 
       <h2 className="inbox-h">ממתינות לטיפול · {pending.length}</h2>
       {pending.length === 0 ? <div className="card empty" style={{ marginBottom: 16 }}>אין בקשות ממתינות 🎉</div> : (
-        <div className="rq-list">{pending.map((r) => <Pending key={r.id} r={r} />)}</div>
+        <><div className="rq-list">{pp.items.map((r) => <Pending key={r.id} r={r} />)}</div><Pager p={pp} path="/requests" params={sp} unit="בקשות" /></>
       )}
 
       {done.length > 0 && (
         <>
           <h2 className="inbox-h" style={{ marginTop: 20 }}>היסטוריה</h2>
           <div className="card" style={{ padding: '0 16px' }}>
-            {done.map((r) => (
+            {hp.items.map((r) => (
               <div key={r.id} className="inbox-row">
                 {isAdmin && <span className="avatar" style={{ width: 36, height: 36 }}>{initials(r.full_name)}</span>}
                 <div className="inbox-txt">
@@ -104,6 +108,7 @@ export default async function RequestsPage({ searchParams }) {
               </div>
             ))}
           </div>
+          <Pager p={hp} path="/requests" params={sp} name="hp" unit="בקשות" />
         </>
       )}
     </>

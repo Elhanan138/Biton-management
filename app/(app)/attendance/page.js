@@ -12,6 +12,8 @@ import MonthNav from '@/components/MonthNav';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 
 export default async function AttendancePage({ searchParams }) {
   const sp = await searchParams;
@@ -38,8 +40,9 @@ export default async function AttendancePage({ searchParams }) {
   const editable = isAdmin; // מנהל עורך ישירות; עובד מגיש בקשה
   const showPay = isAdmin;
 
-  const rows = [];
-  for (const sh of shifts) rows.push(sh);
+  const pg = paginate(shifts, sp.page);
+  const rows = pg.items;
+  const dpg = paginate(sum.days, sp.dp);
   const pend = await q(`select id, req_clock_in, req_clock_out, reason, shift_id from correction_requests where user_id = $1 and status = 'pending' order by created_at desc`, [target.id]);
 
   // לוח חודשי: מצב כל יום
@@ -214,6 +217,7 @@ export default async function AttendancePage({ searchParams }) {
             </table>
           </div>
         )}
+        <Pager p={pg} path="/attendance" params={sp} unit="משמרות" />
       </div>
 
       {showPay && sum.days.length > 0 && (
@@ -223,13 +227,14 @@ export default async function AttendancePage({ searchParams }) {
             <table className="table">
               <thead><tr><th>יום</th><th>שעות</th><th>רגילות</th>{showPay && <th>שכר</th>}</tr></thead>
               <tbody>
-                {sum.days.map((d) => (
+                {dpg.items.map((d) => (
                   <tr key={d.day}><td>{fmtDay(d.day + 'T12:00:00Z')}</td><td>{fmtHours(d.hours)}</td><td>{fmtHours(d.regular)}</td>{showPay && <td>{fmtMoney(d.pay)}</td>}</tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>סה״כ</td><td>{fmtHours(sum.total.hours)}</td><td>{fmtHours(sum.total.regular)}</td>{showPay && <td>{fmtMoney(sum.total.pay)}</td>}</tr></tfoot>
+              <tfoot><tr><td>סה״כ החודש</td><td>{fmtHours(sum.total.hours)}</td><td>{fmtHours(sum.total.regular)}</td>{showPay && <td>{fmtMoney(sum.total.pay)}</td>}</tr></tfoot>
             </table>
           </div>
+          <Pager p={dpg} path="/attendance" params={sp} name="dp" unit="ימים" />
         </div>
       )}
       {!isAdmin && <p className="sub" style={{ marginTop: 12 }}>תיקונים נשלחים לאישור המנהל. אפשר לעקוב ב<Link href="/requests" style={{ color: 'var(--primary)' }}>הבקשות שלי</Link>.</p>}

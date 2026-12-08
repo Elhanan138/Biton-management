@@ -1,3 +1,5 @@
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
@@ -220,13 +222,13 @@ export default async function ReportsPage({ searchParams }) {
         </div>
       ) : (
         <div className="card">
-          <div className="table-wrap" style={{ maxHeight: 620 }}>
+          <div className="table-wrap">
             <table className="table bi-table">
               <thead><tr>{Object.entries(F).map(([k, f]) => <th key={k}><Link href={qs({ sort: k, dir: sortK === k && dir === -1 ? 'asc' : '' })} scroll={false}>{f.label}{sortK === k ? (dir === -1 ? ' ↓' : ' ↑') : ''}</Link></th>)}</tr></thead>
-              <tbody>{tableRows.slice(0, 500).map((r, i) => <tr key={i}>{Object.keys(F).map((k) => <td key={k}>{cellFmt(k, r[k])}</td>)}</tr>)}</tbody>
+              <tbody>{paginate(tableRows, sp.tp).items.map((r, i) => <tr key={i}>{Object.keys(F).map((k) => <td key={k}>{cellFmt(k, r[k])}</td>)}</tr>)}</tbody>
             </table>
           </div>
-          {rows.length > 500 && <p className="sub" style={{ margin: '8px 4px 0', fontSize: 12.5 }}>מוצגות 500 שורות ראשונות — הייצוא ל-CSV כולל את כל {rows.length} הרשומות</p>}
+          <Pager p={paginate(tableRows, sp.tp)} path="/admin/reports" params={sp} name="tp" unit="רשומות" />
         </div>
       )}
     </>

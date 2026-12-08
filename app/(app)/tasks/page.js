@@ -8,6 +8,8 @@ import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import SheetClose from '@/components/SheetClose';
 import AutoSelect from '@/components/AutoSelect';
 import TaskPanel from '@/components/TaskPanel';
@@ -114,7 +116,8 @@ export default async function TasksPage({ searchParams }) {
     ['nodate', 'ללא תאריך יעד', (t) => t.status !== 'done' && !due(t)],
     ['done', 'הושלמו', (t) => t.status === 'done'],
   ];
-  const groups = GROUPS.map(([k, label, fn]) => ({ k, label, items: tasks.filter(fn) })).filter((g) => g.items.length);
+  const pg = paginate(tasks, sp.page);
+  const groups = GROUPS.map(([k, label, fn]) => ({ k, label, items: pg.items.filter(fn) })).filter((g) => g.items.length);
   const Meta = ({ t }) => {
     const cl = Array.isArray(t.checklist) ? t.checklist : [];
     const d = due(t);
@@ -286,6 +289,7 @@ export default async function TasksPage({ searchParams }) {
                     ))}
                   </div>
                 ))}
+                <Pager p={pg} path="/tasks" params={{ ...sp, task: "", new: "" }} unit="משימות" />
               </div>
             )
           ) : (
@@ -293,10 +297,11 @@ export default async function TasksPage({ searchParams }) {
               <KanbanDnD formId="kanban-move" />
               <form id="kanban-move" action={setStatusAction} hidden><input name="id" defaultValue="" /><input name="status" defaultValue="" /><input type="hidden" name="back" value={here} /></form>
               {Object.entries(STATUS_LABEL).map(([s, label]) => {
-                const col = tasks.filter((t) => t.status === s);
+                const colAll = tasks.filter((t) => t.status === s);
+                const col = colAll.slice(0, 15);
                 return (
                   <div key={s} className={`kcol ${s}`} data-status={s}>
-                    <div className="spread"><b style={{ fontSize: 14 }}>{label}</b><span className="chip">{col.length}</span></div>
+                    <div className="spread"><b style={{ fontSize: 14 }}>{label}</b><span className="chip">{colAll.length}</span></div>
                     {col.map((t) => (
                       <div key={t.id} className="kcard" data-id={t.id} data-status={s} style={{ opacity: s === 'done' ? 0.65 : 1 }}>
                         <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
@@ -313,6 +318,7 @@ export default async function TasksPage({ searchParams }) {
                         </div>
                       </div>
                     ))}
+                    {colAll.length > col.length && <Link href={qs({ view: 'list', status: s })} className="sub" style={{ color: 'var(--primary)', textAlign: 'center', padding: 6 }}>ועוד {colAll.length - col.length} — להצגה ברשימה</Link>}
                   </div>
                 );
               })}

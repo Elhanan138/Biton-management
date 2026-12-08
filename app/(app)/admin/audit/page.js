@@ -1,7 +1,9 @@
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import Link from 'next/link';
 import SettingsTabs from '@/components/SettingsTabs';
 import { requireAdmin } from '@/lib/auth';
-import { q } from '@/lib/db';
+import { q, one } from '@/lib/db';
 import { fmtDateTime } from '@/lib/util';
 
 const ACTIONS = {
@@ -39,9 +41,11 @@ export default async function AuditPage({ searchParams }) {
   const rows = await q(
     `select a.*, u.full_name from audit_log a left join users u on u.id = a.actor_id
      where ($1::text is null or a.entity = $1) and a.action <> 'login'
-     order by a.created_at desc limit 50 offset $2`,
-    [entity, (page - 1) * 50]
+     order by a.created_at desc limit 15 offset $2`,
+    [entity, (page - 1) * 15]
   );
+  const { n } = await one(`select count(*)::int as n from audit_log a where ($1::text is null or a.entity = $1) and a.action <> 'login'`, [entity]);
+  const pg = { page, pages: Math.max(1, Math.ceil(n / 15)), total: n, size: 15 };
   return (
     <>
       <SettingsTabs active="/admin/audit" />
@@ -70,10 +74,7 @@ export default async function AuditPage({ searchParams }) {
             </tbody>
           </table>
         </div>
-        <div className="row" style={{ justifyContent: 'center', marginTop: 10 }}>
-          {page > 1 && <Link className="btn btn-sm" href={`/admin/audit?page=${page - 1}${entity ? `&entity=${entity}` : ''}`}>חדשים יותר</Link>}
-          {rows.length === 50 && <Link className="btn btn-sm" href={`/admin/audit?page=${page + 1}${entity ? `&entity=${entity}` : ''}`}>ישנים יותר</Link>}
-        </div>
+        <Pager p={pg} path="/admin/audit" params={sp} unit="רשומות" />
       </div>
     </>
   );

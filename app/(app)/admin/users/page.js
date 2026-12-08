@@ -4,6 +4,8 @@ import { q } from '@/lib/db';
 import { fmtMoney, initials, ROLE_LABEL, WEEKDAYS } from '@/lib/util';
 import Flash from '@/components/Flash';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import Submit from '@/components/Submit';
 import { startImpersonationAction } from '@/app/actions/impersonate';
 import { createInviteAction, revokeInviteAction } from '@/app/actions/invites';
@@ -25,6 +27,7 @@ export default async function UsersPage({ searchParams }) {
   const shown = users.filter((u) => (!f.q || `${u.full_name} ${u.email} ${u.job_title || ''}`.toLowerCase().includes(f.q))
     && (f.role === 'inactive' ? !u.active : (!f.role || (u.active && u.role === f.role)))
     && (!f.dept || u.department === f.dept));
+  const pg = paginate(shown, sp.page);
   const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries({ q: sp.q || '', role: f.role, dept: f.dept, ...o })) if (v) p.set(k, v); const x = p.toString(); return x ? `/admin/users?${x}` : '/admin/users'; };
   const counts = { '': users.filter((u) => u.active).length, admin: users.filter((u) => u.active && u.role === 'admin').length, employee: users.filter((u) => u.active && u.role === 'employee').length, inactive: users.filter((u) => !u.active).length };
   const invites = await q(`select i.*, u.full_name as creator from invites i left join users u on u.id = i.created_by
@@ -53,7 +56,7 @@ export default async function UsersPage({ searchParams }) {
           <table className="table users-table">
             <thead><tr><th>עובד</th><th>הרשאה</th><th>מחלקה</th><th>שעות</th><th>ימים</th><th>תעריף</th><th>פעילות אחרונה</th><th>סטטוס</th>{me.is_superadmin && <th></th>}</tr></thead>
             <tbody>
-              {shown.map((u) => (
+              {pg.items.map((u) => (
                 <tr key={u.id}>
                   <td><Link href={`/admin/users/${u.id}`} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><span className="avatar">{initials(u.full_name)}</span>
                     <span><span style={{ fontWeight: 500 }}>{u.full_name}</span><div className="sub" style={{ fontSize: 12.5 }} dir="ltr">{u.email}</div></span></Link></td>
@@ -72,6 +75,7 @@ export default async function UsersPage({ searchParams }) {
             </tbody>
           </table>
         </div>
+        <Pager p={pg} path="/admin/users" params={sp} unit="עובדים" />
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-title"><h3 className="row" style={{ gap: 6 }}><Icon name="share" size={16} style={{ color: 'var(--primary)' }} />קישורי הרשמה</h3><span className="sub" style={{ fontSize: 13 }}>שלחו קישור — הנרשמים מקבלים את ההרשאה שנבחרה</span></div>

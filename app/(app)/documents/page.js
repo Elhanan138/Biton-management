@@ -6,6 +6,8 @@ import { uploadDocumentAction, deleteDocumentAction } from '@/app/actions/org';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
+import Pager from '@/components/Pager';
+import { paginate } from '@/lib/paging';
 import FileView from '@/components/FileView';
 import NotifyPreview from '@/components/NotifyPreview';
 import Link from 'next/link';
@@ -21,6 +23,7 @@ export default async function DocumentsPage({ searchParams }) {
   const term = String(sp.q || '').trim().toLowerCase();
   const shown = docs.filter((d) => (!cat || d.category === cat) && (!term || `${d.title} ${d.name} ${d.category}`.toLowerCase().includes(term)));
   const href = (c) => { const p = new URLSearchParams(); if (c) p.set('cat', c); if (sp.q) p.set('q', sp.q); const x = p.toString(); return x ? `/documents?${x}` : '/documents'; };
+  const pg = paginate(shown, sp.page, 12);
   const ext = (d) => (String(d.name || '').split('.').pop() || '').toUpperCase().slice(0, 4) || 'קובץ';
   return (
     <>
@@ -50,7 +53,7 @@ export default async function DocumentsPage({ searchParams }) {
           </div>
           {shown.length === 0 ? <div className="card empty">לא נמצאו מסמכים</div> : (
             <div className="doc-grid">
-              {shown.map((d) => (
+              {pg.items.map((d) => (
                 <article key={d.id} className="doc-card">
                   <FileView src={`/api/files/document/${d.id}`} name={d.name || d.title} mime={d.mime} className="doc-thumb" title={`פתיחה: ${d.title}`}>
                     {String(d.mime).startsWith('image/')
@@ -74,6 +77,7 @@ export default async function DocumentsPage({ searchParams }) {
               ))}
             </div>
           )}
+          <Pager p={pg} path="/documents" params={sp} unit="מסמכים" />
         </>
       )}
     </>
