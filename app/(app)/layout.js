@@ -47,7 +47,7 @@ export default async function AppLayout({ children }) {
         { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
         { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },
         ...(me.is_superadmin ? [{ href: '/dev', label: 'פיתוח ושיפורים', icon: 'code' }] : []),
-        { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] },
+        { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/notifications', '/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] },
       ],
     });
   }

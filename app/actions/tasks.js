@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
-import { audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
+import { audit, notifyKey, back, str, intOrNull, readUpload } from '@/lib/server';
 import { getVisibleTask, subordinateIds, canUseTopic } from '@/lib/tasks';
 import { STATUS_LABEL, fromLocalInput } from '@/lib/util';
 
@@ -14,7 +14,7 @@ const backTo = (fd, fallback) => { const b = String(fd.get('back') || ''); retur
 
 async function notifyStatus(me, t, status) {
   const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id);
-  await notify(others, { title: `${t.title} — ${STATUS_LABEL[status]}`, body: `${me.full_name} עדכן את הסטטוס`, link: `/tasks/${t.id}`, email: false });
+  await notifyKey('task_status', others, { משימה: t.title, סטטוס: STATUS_LABEL[status], שולח: me.full_name }, `/tasks/${t.id}`);
 }
 
 // שינוי סטטוס מהיר (עיגול השלמה ברשימה / העברה בקנבן)
@@ -76,7 +76,7 @@ export async function createTaskAction(fd) {
   );
   await audit(me.id, 'create', 'task', t.id, null, { title, assignee_id: assignee, topic_id: topic });
   if (assignee && assignee !== me.id) {
-    await notify([assignee], { title: `משימה חדשה: ${title}`, body: `הוקצתה לך ע״י ${me.full_name}`, link: `/tasks/${t.id}` });
+    await notifyKey('task_assigned', [assignee], { משימה: title, שולח: me.full_name }, `/tasks/${t.id}`);
   }
   revalidatePath('/', 'layout');
   const u = new URL(backTo(fd, '/tasks'), 'http://x'); u.searchParams.set('task', t.id); if (blank) u.searchParams.set('new', '1');
@@ -121,7 +121,7 @@ export async function updateTaskAction(fd) {
   await q(`update tasks set ${DONE_SQL} where id = $1`, [id]);
   await audit(me.id, 'update', 'task', id, before, next);
   if (canEditAll && next.assignee_id && next.assignee_id !== t.assignee_id && next.assignee_id !== me.id) {
-    await notify([next.assignee_id], { title: `משימה הוקצתה לך: ${next.title}`, body: `ע״י ${me.full_name}`, link: `/tasks/${id}` });
+    await notifyKey('task_assigned', [next.assignee_id], { משימה: next.title, שולח: me.full_name }, `/tasks/${id}`);
   }
   if (status !== t.status) await notifyStatus(me, t, status);
   revalidatePath('/', 'layout');
@@ -154,10 +154,10 @@ export async function addCommentAction(fd) {
     await q(`insert into task_watchers (task_id, user_id) values ($1,$2) on conflict do nothing`, [id, uid]);
   }
   if (mentioned.length) {
-    await notify(mentioned, { title: `${me.full_name} תייג אותך: ${t.title}`, body, link: `/tasks/${id}` });
+    await notifyKey('task_mention', mentioned, { שולח: me.full_name, משימה: t.title, תגובה: body }, `/tasks/${id}`);
   }
   const others = [t.assignee_id, t.created_by].filter((x) => x && x !== me.id && !mentioned.includes(x));
-  await notify(others, { title: `תגובה חדשה: ${t.title}`, body: `${me.full_name}: ${body}`, link: `/tasks/${id}`, email: false });
+  await notifyKey('task_comment', others, { שולח: me.full_name, משימה: t.title, תגובה: body }, `/tasks/${id}`);
   await audit(me.id, 'comment', 'task', id, null, { mentioned });
   revalidatePath(`/tasks/${id}`);
   back(backTo(fd, `/tasks?task=${id}`), { msg: 'התגובה נשלחה' });
@@ -250,7 +250,7 @@ export async function shareTopicAction(fd) {
   if (!t.owner_id) await q(`update topics set owner_id = $1 where id = $2`, [me.id, id]);
   await audit(me.id, 'share', 'topic', id, null, { users: added.map((a) => a.user_id) });
   if (fd.get('notify') === 'on' && added.length) {
-    await notify(added.map((a) => a.user_id), { title: `${me.full_name} שיתף איתך את הרשימה "${t.name}"`, body: 'אפשר לצפות ולערוך את המשימות ברשימה', link: `/tasks?list=${id}` });
+    await notifyKey('list_shared', added.map((a) => a.user_id), { שולח: me.full_name, רשימה: t.name }, `/tasks?list=${id}`);
   }
   revalidatePath('/tasks');
   back(`/tasks?list=${id}`, { msg: added.length ? `הרשימה שותפה עם ${added.length} משתמשים` : 'המשתמשים כבר משותפים' });

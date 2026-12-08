@@ -18,7 +18,8 @@
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "react-pdf": "^11.1.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0"

@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
-import { audit, notify, adminIds, back, str, intOrNull } from '@/lib/server';
+import { audit, notifyKey, adminIds, back, str, intOrNull } from '@/lib/server';
 import { fromLocalInput, fmtDateTime, validMonth, monthLabel } from '@/lib/util';
 import { lockedMonth } from '@/lib/attendance';
 
@@ -70,11 +70,9 @@ export async function requestCorrectionAction(fd) {
     [me.id, shiftId, start, end, reason]
   );
   await audit(me.id, 'request_correction', 'correction_request', r.id, null, { shift_id: shiftId, start, end, reason });
-  await notify(await adminIds(), {
-    title: `בקשת תיקון שעות מ${me.full_name}`,
-    body: `${shiftId ? 'תיקון משמרת' : 'הוספת משמרת חסרה'}: ${fmtDateTime(start)} – ${fmtDateTime(end)}\nסיבה: ${reason}`,
-    link: '/requests',
-  });
+  await notifyKey('corr_request', await adminIds(), {
+    עובד: me.full_name, סוג: shiftId ? 'תיקון משמרת' : 'הוספת משמרת חסרה', מועד: `${fmtDateTime(start)} – ${fmtDateTime(end)}`, סיבה: reason,
+  }, '/requests');
   revalidatePath('/', 'layout');
   back(ret, { msg: 'הבקשה נשלחה לאישור המנהל' });
 }
@@ -122,11 +120,9 @@ async function reviewRequest(fd, decision) {
     await audit(me.id, 'reject_correction', 'correction_request', id, null, { note });
   }
   await q(`update correction_requests set status = $1, reviewed_by = $2, reviewed_at = now(), review_note = $3 where id = $4`, [decision, me.id, note || null, id]);
-  await notify([r.user_id], {
-    title: decision === 'approved' ? 'בקשת תיקון השעות אושרה' : 'בקשת תיקון השעות נדחתה',
-    body: `${fmtDateTime(r.req_clock_in)} – ${fmtDateTime(r.req_clock_out)}${note ? `\nהערת המנהל: ${note}` : ''}`,
-    link: '/attendance',
-  });
+  await notifyKey('corr_decision', [r.user_id], {
+    החלטה: decision === 'approved' ? 'אושרה' : 'נדחתה', מועד: `${fmtDateTime(r.req_clock_in)} – ${fmtDateTime(r.req_clock_out)}`, הערה: note ? `הערת המנהל: ${note}` : '',
+  }, '/attendance');
   revalidatePath('/', 'layout');
   back('/requests', { msg: decision === 'approved' ? 'הבקשה אושרה והשעות עודכנו' : 'הבקשה נדחתה' });
 }
@@ -159,7 +155,7 @@ export async function adminSaveShiftAction(fd) {
     back(ret, { err: 'לעובד כבר יש משמרת פתוחה' });
   }
   if (uid !== me.id) {
-    await notify([uid], { title: 'המנהל עדכן את דיווח השעות שלך', body: `${fmtDateTime(start)} – ${end ? fmtDateTime(end) : 'פתוחה'}`, link: '/attendance', email: false });
+    await notifyKey('shift_edited', [uid], { מועד: `${fmtDateTime(start)} – ${end ? fmtDateTime(end) : 'פתוחה'}` }, '/attendance');
   }
   revalidatePath('/', 'layout');
   back(ret, { msg: 'המשמרת נשמרה' });

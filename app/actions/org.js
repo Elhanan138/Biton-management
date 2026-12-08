@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
-import { goBack, audit, notify, back, str, intOrNull, readUpload } from '@/lib/server';
+import { goBack, audit, notifyKey, back, str, intOrNull, readUpload } from '@/lib/server';
 import { monthLabel, todayIso } from '@/lib/util';
 
 /* ---------- מסמכים ונהלים ---------- */
@@ -19,7 +19,7 @@ export async function uploadDocumentAction(fd) {
   await audit(me.id, 'upload', 'document', d.id, null, { title, category });
   if (fd.get('notify') === 'on') {
     const all = (await q(`select id from users where active and id <> $1`, [me.id])).map((r) => r.id);
-    await notify(all, { title: `מסמך חדש: ${title}`, body: `נוסף לקטגוריה "${category}"`, link: '/documents' });
+    await notifyKey('doc_new', all, { מסמך: title, קטגוריה: category }, '/documents');
   }
   revalidatePath('/documents');
   back('/documents', { msg: 'המסמך הועלה' });
@@ -52,7 +52,7 @@ export async function uploadPayslipAction(fd) {
     [userId, period, f.name, f.mime, f.size, f.data, me.id]
   );
   await audit(me.id, 'upload', 'payslip', p.id, null, { user_id: userId, period });
-  await notify([userId], { title: `תלוש שכר ${monthLabel(period)} זמין`, body: 'אפשר לצפות ולהוריד בפורטל', link: '/payslips' });
+  await notifyKey('payslip', [userId], { חודש: monthLabel(period) }, '/payslips');
   revalidatePath('/payslips');
   back('/payslips', { msg: `התלוש של ${u.full_name} הועלה` });
 }
@@ -79,9 +79,9 @@ export async function createEventAction(fd) {
   await audit(me.id, 'create', 'event', e.id, null, { title, date, kind });
   if (fd.get('notify') === 'on') {
     const all = (await q(`select id from users where active and id <> $1`, [me.id])).map((r) => r.id);
-    await notify(all, kind === 'update'
-      ? { title: `עדכון: ${title}`, body: desc || '', link: '/' }
-      : { title: `אירוע חדש: ${title}`, body: `${date.split('-').reverse().join('/')}${desc ? '\n' + desc : ''}`, link: '/' });
+    await (kind === 'update'
+      ? notifyKey('org_update', all, { כותרת: title, תיאור: desc || '' }, '/')
+      : notifyKey('org_event', all, { כותרת: title, תאריך: date.split('-').reverse().join('/'), תיאור: desc || '' }, '/'));
   }
   revalidatePath('/', 'layout');
   goBack(fd, '/admin/events', { msg: kind === 'update' ? 'העדכון פורסם' : 'האירוע נוסף' });

@@ -10,7 +10,11 @@ export async function generateMetadata() {
   const v = s?.logo_updated_at ? new Date(s.logo_updated_at).getTime() : 0;
   return {
     title: s?.org_name || 'הפורטל הארגוני',
-    icons: { icon: `/api/theme/logo?v=${v}` },
+    icons: {
+      icon: [32, 192].map((n) => ({ url: `/api/theme/icon?s=${n}&v=${v}`, sizes: `${n}x${n}`, type: 'image/png' })),
+      apple: { url: `/api/theme/icon?s=180&v=${v}`, sizes: '180x180' },
+    },
+    appleWebApp: { capable: true, title: s?.org_name || 'הפורטל', statusBarStyle: 'default' },
   };
 }
 

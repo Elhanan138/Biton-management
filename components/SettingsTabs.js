@@ -3,7 +3,8 @@ import SubNav from './SubNav';
 // תתי-עמודים של "הגדרות" לאדמין
 const TABS = [
   { href: '/admin/settings', label: 'שכר ושעות נוספות', icon: 'wallet' },
-  { href: '/admin/events', label: 'עדכונים ואירועים', icon: 'bell' },
+  { href: '/admin/notifications', label: 'התראות', icon: 'bell' },
+  { href: '/admin/events', label: 'עדכונים ואירועים', icon: 'calendar' },
   { href: '/admin/onboarding', label: 'קליטת עובד', icon: 'checklist' },
   { href: '/admin/theme', label: 'ערכת נושא', icon: 'palette' },
   { href: '/admin/audit', label: 'יומן שינויים', icon: 'history' },
