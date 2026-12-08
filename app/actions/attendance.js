@@ -91,22 +91,40 @@ export async function rejectRequestAction(fd) { return reviewRequest(fd, 'reject
 
 async function reviewRequest(fd, decision) {
   const me = await requireAdmin();
-  const id = intOrNull(fd.get('id'));
-  const note = str(fd, 'note', 500);
+  const err = await reviewOne(me, intOrNull(fd.get('id')), decision, str(fd, 'note', 500));
+  if (err) back('/requests', { err });
+  revalidatePath('/', 'layout');
+  back('/requests', { msg: decision === 'approved' ? 'הבקשה אושרה והשעות עודכנו' : 'הבקשה נדחתה' });
+}
+
+// אישור מרובה: כל בקשה נבדקת בנפרד; בקשות עם בעיה נשארות ממתינות
+export async function bulkApproveAction(fd) {
+  const me = await requireAdmin();
+  const ids = fd.getAll('ids').map((x) => intOrNull(x)).filter(Boolean);
+  if (!ids.length) back('/requests', { err: 'לא נבחרו בקשות' });
+  let ok = 0; const errs = [];
+  for (const id of ids) {
+    const e = await reviewOne(me, id, 'approved', '');
+    if (e) errs.push(e); else ok++;
+  }
+  revalidatePath('/', 'layout');
+  if (errs.length) back('/requests', { err: `${ok} אושרו · ${errs.length} לא אושרו: ${errs[0]}` });
+  back('/requests', { msg: `${ok} בקשות אושרו והשעות עודכנו` });
+}
+
+async function reviewOne(me, id, decision, note) {
   const r = await one(`select * from correction_requests where id = $1 and status = 'pending'`, [id]);
-  if (!r) back('/requests', { err: 'הבקשה כבר טופלה' });
+  if (!r) return 'הבקשה כבר טופלה';
   if (decision === 'approved') {
     const old = r.shift_id ? await one(`select clock_in from shifts where id = $1`, [r.shift_id]) : null;
     const lk = await lockedMonth(r.req_clock_in, old?.clock_in);
-    if (lk) back('/requests', { err: LOCK_ERR(lk) });
-  }
-  if (decision === 'approved') {
+    if (lk) return LOCK_ERR(lk);
     if (await overlaps(r.user_id, r.req_clock_in, r.req_clock_out, r.shift_id)) {
-      back('/requests', { err: 'השעות המבוקשות חופפות למשמרת אחרת של העובד — תקן ידנית או דחה' });
+      return 'השעות המבוקשות חופפות למשמרת אחרת של העובד — תקן ידנית או דחה';
     }
     if (r.shift_id) {
       const before = await one(`select clock_in, clock_out from shifts where id = $1`, [r.shift_id]);
-      if (!before) back('/requests', { err: 'המשמרת המקורית נמחקה' });
+      if (!before) return 'המשמרת המקורית נמחקה';
       await q(`update shifts set clock_in = $1, clock_out = $2, updated_at = now() where id = $3`, [r.req_clock_in, r.req_clock_out, r.shift_id]);
       await audit(me.id, 'approve_correction', 'shift', r.shift_id, before, { clock_in: r.req_clock_in, clock_out: r.req_clock_out, request: id });
     } else {
@@ -123,8 +141,7 @@ async function reviewRequest(fd, decision) {
   await notifyKey('corr_decision', [r.user_id], {
     החלטה: decision === 'approved' ? 'אושרה' : 'נדחתה', מועד: `${fmtDateTime(r.req_clock_in)} – ${fmtDateTime(r.req_clock_out)}`, הערה: note ? `הערת המנהל: ${note}` : '',
   }, '/attendance');
-  revalidatePath('/', 'layout');
-  back('/requests', { msg: decision === 'approved' ? 'הבקשה אושרה והשעות עודכנו' : 'הבקשה נדחתה' });
+  return null;
 }
 
 // מנהל: עריכה/הוספה ישירה של משמרת

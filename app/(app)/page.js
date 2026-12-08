@@ -4,17 +4,24 @@ import { q, one } from '@/lib/db';
 import { getSettings } from '@/lib/server';
 import { getOpenShift, monthShifts, summarize } from '@/lib/attendance';
 import { resolveLayout } from '@/lib/portal';
-import { currentMonth, todayIso, fmtLong, fmtHours, fmtDue, fmtPlainDate, fmtRelative, hoursBetween, isoDate, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP } from '@/lib/util';
+import { currentMonth, todayIso, fmtLong, fmtHours, fmtTime, fmtDue, fmtPlainDate, fmtRelative, hoursBetween, isoDate, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP } from '@/lib/util';
 import { setStatusAction, createTaskAction } from '@/app/actions/tasks';
 import { toggleOnboardingAction } from '@/app/actions/org';
 import { savePortalLayoutAction } from '@/app/actions/portal';
-import ClockCard from '@/components/ClockCard';
 import TaskPanel from '@/components/TaskPanel';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
 import FileView from '@/components/FileView';
-import Donut from '@/components/Donut';
+import LiveTimer from '@/components/LiveTimer';
+import { clockInAction, clockOutAction } from '@/app/actions/attendance';
+import { SPANS } from '@/lib/portal';
+
+function weekStart(iso) {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.toISOString().slice(0, 10) + ' 00:00:00';
+}
 
 // דף הפורטל — ווידג'טים בהתאמה אישית (בהשראת "דף הבית" של Blossom PM)
 export default async function Portal({ searchParams }) {
@@ -29,7 +36,7 @@ export default async function Portal({ searchParams }) {
   const self = '/';
   const withTask = (id) => `/?task=${id}`;
 
-  const [open, shifts, myTasks, updates, onbItems, docs, doneCnt] = await Promise.all([
+  const [open, shifts, myTasks, updates, onbItems, docs, doneCnt, week] = await Promise.all([
     getOpenShift(me.id),
     monthShifts(me.id, currentMonth()),
     q(`select t.id, t.title, t.status, t.priority, t.due_date, t.checklist, tp.name as topic, tp.color
@@ -40,6 +47,8 @@ export default async function Portal({ searchParams }) {
     q(`select i.id, i.title, p.done_at from onboarding_items i left join onboarding_progress p on p.item_id = i.id and p.user_id = $1 where i.active order by i.sort, i.id`, [me.id]),
     q(`select id, title, category, mime, created_at from documents order by created_at desc limit 20`),
     one(`select count(*)::int as n from tasks where status = 'done' and (assignee_id = $1 or (assignee_id is null and created_by = $1))`, [me.id]),
+    one(`select coalesce(sum(extract(epoch from (coalesce(clock_out, now()) - clock_in))) / 3600, 0)::float as h
+         from shifts where user_id = $1 and clock_in >= ($2::timestamp at time zone 'Asia/Jerusalem')`, [me.id, weekStart(today)]),
   ]);
   const sum = summarize(shifts, me, s);
   const [yy, mm] = currentMonth().split('-').map(Number);
@@ -55,32 +64,37 @@ export default async function Portal({ searchParams }) {
   const late = myTasks.filter((t) => due(t) && due(t) < today);
   const tabTasks = myTasks;
   const onbDone = onbItems.filter((i) => i.done_at).length;
+  const daily = Number(me.daily_hours || 0);
+  const todayAll = todayClosed + (open ? hoursBetween(open.clock_in, new Date()) : 0);
+  const dayPct = daily ? Math.min(100, Math.round((todayAll / daily) * 100)) : 0;
+  const weekTarget = daily * wd.length;
+  const overtime = sum.total.ot1 + sum.total.ot2;
+  // ציר זמן של היום: 06:00–22:00
+  const T0 = 6, T1 = 22;
+  const jmin = (d) => { const [h, m] = fmtTime(d).split(':').map(Number); return h + m / 60; };
+  const bars = shifts.filter((x) => x.day === today).concat(open && !shifts.some((x) => x.id === open.id) ? [open] : []).map((x) => {
+    const a = Math.max(T0, jmin(x.clock_in)), b = Math.min(T1, x.clock_out ? jmin(x.clock_out) : jmin(new Date()));
+    return { id: x.id, right: ((a - T0) / (T1 - T0)) * 100, width: Math.max(1, ((b - a) / (T1 - T0)) * 100), live: !x.clock_out };
+  });
 
   const Shell = ({ w, icon, href, link = 'הכל', extra, children }) => (
-    <section className={`card widget ${w.span === 'full' ? 'w-full' : ''}`}>
-      <div className="card-title"><h3 className="row" style={{ gap: 6 }}><Icon name={icon} size={16} style={{ color: 'var(--primary)' }} />{w.title}{extra}</h3>{href && <Link href={href} className="sub" style={{ color: 'var(--primary)', fontSize: 13 }}>{link}</Link>}</div>
+    <section className={`card widget w-${w.span}`}>
+      <div className="card-title"><h2 className="w-title">{w.title}{extra}</h2>{href && <Link href={href} className="w-link">{link}</Link>}</div>
       {children}
     </section>
   );
   const Empty = ({ children }) => <div className="empty" style={{ padding: 12 }}>{children}</div>;
 
   const render = {
-    stats: (w) => (
-      <div key={w.id} className={`w-full kpis ${w.span === 'full' ? '' : 'w-half'}`}>
-        <Link href="/attendance" className="kpi"><div className="l">שעות החודש</div><div className="v">{fmtHours(sum.total.hours)}</div></Link>
-        <Link href="/tasks" className="kpi"><div className="l">משימות פתוחות</div><div className="v">{myTasks.length}</div></Link>
-        <Link href="/tasks?late=1" className="kpi"><div className="l">באיחור</div><div className="v" style={{ color: late.length ? 'var(--destructive)' : undefined }}>{late.length}</div></Link>
-      </div>
-    ),
     updates: (w) => (
       <Shell key={w.id} w={w} icon="bell" href={isAdmin ? '/admin/events' : null} link="ניהול">
         {updates.length === 0 ? <Empty>אין עדכונים חדשים</Empty> : (
           <div className="updates">
             {updates.slice(0, w.limit).map((u) => (
               <article key={u.id} className={`update ${u.pinned ? 'pinned' : ''}`}>
-                <div className="sub" style={{ fontSize: 12 }}>{u.pinned ? '📌 מוצמד · ' : ''}{fmtPlainDate(u.event_date)}</div>
                 <b>{u.title}</b>
                 {u.description && <p>{u.description}</p>}
+                <div className="sub" style={{ fontSize: 13 }}>{u.pinned ? 'מוצמד · ' : ''}{fmtPlainDate(u.event_date)}</div>
               </article>
             ))}
           </div>
@@ -88,57 +102,60 @@ export default async function Portal({ searchParams }) {
       </Shell>
     ),
     my_tasks: (w) => (
-      <Shell key={w.id} w={w} icon="tasks" href="/tasks" extra={<span className="chip">{myTasks.length}</span>}>
-        <div className="donut-box">
-          <Donut parts={[{ value: tDone, color: 'var(--primary)' }, { value: tOpen, color: 'hsl(200 70% 50%)' }]} center={`${tPct}%`} label="הושלמו" />
-          <ul className="donut-legend">
-            <li><span className="dot" style={{ background: 'var(--primary)' }} />הושלמו<b>{tDone}</b></li>
-            <li><span className="dot" style={{ background: 'hsl(200 70% 50%)' }} />פתוחות<b>{tOpen}</b></li>
-            {late.length > 0 && <li><span className="dot" style={{ background: 'var(--destructive)' }} />באיחור<b>{late.length}</b></li>}
-          </ul>
-        </div>
+      <Shell key={w.id} w={w} icon="tasks" href="/tasks" extra={late.length > 0 && <span className="chip chip-danger">{late.length} באיחור</span>}>
         {tabTasks.length === 0 ? <Empty>אין משימות פתוחות 🎉</Empty> : tabTasks.slice(0, w.limit).map((t) => {
-          const cl = Array.isArray(t.checklist) ? t.checklist : [];
           const isLate = due(t) && due(t) < today;
           return (
             <div key={t.id} className="task-row">
               <form action={setStatusAction}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="status" value="toggle" /><input type="hidden" name="back" value={self} />
-                <button className="circle" title="סמן כהושלמה" aria-label="סמן כהושלמה" /></form>
+                <button className="circle" title="סימון כבוצע" aria-label={`סימון כבוצע: ${t.title}`} /></form>
               <Link href={withTask(t.id)} scroll={false}>
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ fontWeight: 500 }}>{t.title}</span>
-                  <span className="row sub" style={{ gap: 8, fontSize: 12 }}>
-                    {t.topic && <span className="row" style={{ gap: 4 }}><span className={`dot dot-${t.color}`} />{t.topic}</span>}
-                    {cl.length > 0 && <span className="row" style={{ gap: 2 }}><Icon name="checklist" size={12} />{cl.filter((i) => i.done).length}/{cl.length}</span>}
-                    {t.status !== 'not_started' && <span className={`chip ${STATUS_CHIP[t.status]}`} style={{ fontSize: 11 }}>{STATUS_LABEL[t.status]}</span>}
+                  <span style={{ display: 'block', fontWeight: 600 }}>{t.title}</span>
+                  <span className="sub" style={{ color: isLate ? 'var(--destructive)' : undefined }}>
+                    {[due(t) && fmtDue(t.due_date), t.topic].filter(Boolean).join(' · ') || STATUS_LABEL[t.status]}
                   </span>
                 </span>
-                <span className="row" style={{ gap: 4, flexShrink: 0 }}>
-                  {['high', 'urgent'].includes(t.priority) && <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>}
-                  {due(t) && <span className={`chip ${isLate ? 'chip-danger' : due(t) === today ? 'chip-warning' : ''}`}>{fmtDue(t.due_date)}</span>}
-                </span>
+                {['high', 'urgent'].includes(t.priority) && <span className={`chip ${PRIORITY_CHIP[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>}
               </Link>
             </div>
           );
         })}
-        {tabTasks.length > w.limit && <Link href="/tasks" className="sub" style={{ fontSize: 13 }}>ועוד {tabTasks.length - w.limit}…</Link>}
-        <form action={createTaskAction} className="row" style={{ marginTop: 8, flexWrap: 'nowrap', gap: 6 }}>
+        {tabTasks.length > w.limit && <Link href="/tasks" className="w-link" style={{ display: 'inline-block', marginTop: 8 }}>לכל {tabTasks.length} המשימות</Link>}
+        <form action={createTaskAction} className="row" style={{ marginTop: 10, flexWrap: 'nowrap', gap: 8 }}>
           <input type="hidden" name="back" value={self} />
-          <input className="input" name="title" required placeholder="+ משימה מהירה" style={{ flex: 1 }} />
-          <Submit className="btn btn-sm">הוספה</Submit>
+          <input className="input" name="title" required placeholder="משימה חדשה…" aria-label="משימה חדשה" style={{ flex: 1 }} />
+          <Submit className="btn">הוספה</Submit>
         </form>
       </Shell>
     ),
     clock: (w) => (
-      <Shell key={w.id} w={w} icon="clock" href="/attendance" link="הנוכחות שלי">
-        <ClockCard open={open} todayClosedHours={todayClosed} />
-        <div className="donut-box">
-          <Donut parts={[{ value: Math.min(doneHours, required || doneHours), color: 'var(--primary)' }, { value: Math.max(0, required - doneHours), color: 'transparent' }]} center={`${hPct}%`} label="מהתקן" />
-          <ul className="donut-legend">
-            <li><span className="dot" style={{ background: 'var(--primary)' }} />בוצעו החודש<b>{fmtHours(doneHours)}</b></li>
-            <li><span className="dot" style={{ background: 'var(--muted)' }} />נותרו<b>{fmtHours(Math.max(0, required - doneHours))}</b></li>
-            <li className="sub">תקן חודשי: {fmtHours(required)} · {workDays} ימי עבודה</li>
-          </ul>
+      <Shell key={w.id} w={w} icon="clock" href="/attendance" link="הנוכחות שלי"
+        extra={open ? <span className="chip chip-success"><span className="dot" />במשמרת מאז {fmtTime(open.clock_in)}</span> : <span className="chip">לא במשמרת</span>}>
+        <div className="today">
+          <div>
+            <div className="sub">סה״כ היום</div>
+            <LiveTimer className="today-time" since={open?.clock_in} baseHours={todayClosed} />
+          </div>
+          {daily > 0 && (
+            <div className="today-prog">
+              <div className="spread"><span className="sub">התקדמות מול תקן יומי ({fmtHours(daily)})</span><b>{dayPct}%</b></div>
+              <div className="progress"><span style={{ width: `${dayPct}%` }} /></div>
+            </div>
+          )}
+          <form action={open ? clockOutAction : clockInAction}>
+            <input type="hidden" name="back" value={self} />
+            <Submit className={`btn btn-lg ${open ? '' : 'btn-primary'}`}><Icon name={open ? 'logout' : 'login'} />{open ? 'יציאה ממשמרת' : 'כניסה למשמרת'}</Submit>
+          </form>
+        </div>
+        <div className="tl" aria-label="ציר הזמן של היום">
+          <div className="tl-track">{bars.map((b) => <span key={b.id} className={b.live ? 'live' : ''} style={{ right: `${b.right}%`, width: `${b.width}%` }} />)}</div>
+          <div className="tl-axis sub"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
+        </div>
+        <div className="mini3">
+          <Link href="/attendance" className="mini"><span className="sub">השבוע</span><span><b>{fmtHours(week.h)}</b>{weekTarget > 0 && <span className="sub"> / {fmtHours(weekTarget)}</span>}</span></Link>
+          <Link href="/attendance" className="mini"><span className="sub">החודש</span><span><b>{fmtHours(doneHours)}</b>{required > 0 && <span className="sub"> / {fmtHours(required)}</span>}</span></Link>
+          <Link href="/attendance" className="mini"><span className="sub">שעות נוספות</span><b>{fmtHours(overtime)}</b></Link>
         </div>
       </Shell>
     ),
@@ -157,10 +174,13 @@ export default async function Portal({ searchParams }) {
     docs: (w) => (
       <Shell key={w.id} w={w} icon="folder" href="/documents">
         {docs.length === 0 ? <Empty>אין מסמכים</Empty> : docs.slice(0, w.limit).map((d) => (
-          <FileView key={d.id} src={`/api/files/document/${d.id}`} name={d.title} mime={d.mime} className="list-row" style={{ width: '100%' }}>
-            <span className="row" style={{ gap: 8, minWidth: 0 }}><Icon name="file" size={15} />{d.title}<span className="sub">· {d.category}</span></span>
-            <span className="sub" style={{ fontSize: 12 }}>{fmtRelative(d.created_at)}</span>
-          </FileView>
+          <div key={d.id} className="list-row">
+            <span className="row" style={{ gap: 10, minWidth: 0, flexWrap: 'nowrap' }}>
+              <span className="file-ic"><Icon name="file" size={18} /></span>
+              <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontWeight: 600 }}>{d.title}</b><span className="sub">{[d.category, fmtRelative(d.created_at)].filter(Boolean).join(' · ')}</span></span>
+            </span>
+            <FileView src={`/api/files/document/${d.id}`} name={d.title} mime={d.mime} className="btn btn-sm">צפייה</FileView>
+          </div>
         ))}
       </Shell>
     ),
@@ -174,7 +194,7 @@ export default async function Portal({ searchParams }) {
     <>
       <Flash sp={sp} />
       <div className="page-head">
-        <div><h1>{greet}, {firstName}</h1><div className="sub">{fmtLong()}{myTasks.length ? ` · ${myTasks.length} משימות פתוחות` : ''}</div></div>
+        <div><h1>{greet}, {firstName}</h1><div className="sub">{fmtLong()}</div></div>
         <Link href={edit ? '/' : '/?edit=1'} className={`btn btn-sm ${edit ? 'btn-primary' : ''}`}><Icon name="settings" size={15} />{edit ? 'סיום' : 'התאמה אישית'}</Link>
       </div>
 
@@ -185,7 +205,7 @@ export default async function Portal({ searchParams }) {
             <div key={w.id} className="cust-row">
               <label className="check" style={{ flex: 1 }}><input type="checkbox" name={`show_${w.id}`} defaultChecked={!w.hidden} />{w.title}{w.adminOnly && <span className="chip" style={{ marginInlineStart: 6 }}>מנהל</span>}</label>
               {w.limit && <label className="sub row" style={{ gap: 4, fontSize: 12.5 }}>פריטים<input className="input" type="number" min="1" max="30" name={`limit_${w.id}`} defaultValue={w.limit} style={{ width: 64 }} /></label>}
-              <select className="input" name={`span_${w.id}`} defaultValue={w.span} style={{ width: 96 }} aria-label="רוחב"><option value="half">חצי</option><option value="full">מלא</option></select>
+              <select className="input" name={`span_${w.id}`} defaultValue={w.span} style={{ width: 96 }} aria-label="רוחב">{Object.entries(SPANS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <button className="icon-btn" name="move" value={`${w.id}:-1`} disabled={i === 0} title="למעלה" aria-label="הזזה למעלה" style={{ transform: 'rotate(90deg)' }}><Icon name="arrowR" size={15} /></button>
               <button className="icon-btn" name="move" value={`${w.id}:1`} disabled={i === layout.length - 1} title="למטה" aria-label="הזזה למטה" style={{ transform: 'rotate(-90deg)' }}><Icon name="arrowR" size={15} /></button>
             </div>

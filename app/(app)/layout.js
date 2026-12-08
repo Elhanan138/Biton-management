@@ -4,6 +4,7 @@ import { getSettings, deliverDueReminders } from '@/lib/server';
 import { one } from '@/lib/db';
 import { initials, ROLE_LABEL } from '@/lib/util';
 import { logoutAction } from '../actions/auth';
+import { clockInAction, clockOutAction } from '../actions/attendance';
 import { stopImpersonationAction } from '../actions/impersonate';
 import Icon from '@/components/Icon';
 
@@ -18,7 +19,8 @@ export default async function AppLayout({ children }) {
     `select
       (select count(*)::int from notifications where user_id = $1 and read_at is null) as unread,
       (select count(*)::int from correction_requests where status = 'pending' and ($2 or user_id = $1)) as pending,
-      (select count(*)::int from shifts where clock_out is null) as live`,
+      (select count(*)::int from shifts where clock_out is null) as live,
+      (select count(*)::int from shifts where user_id = $1 and clock_out is null) as mine_open`,
     [me.id, isAdmin]
   );
   const groups = [
@@ -47,7 +49,6 @@ export default async function AppLayout({ children }) {
         { href: '/admin/team', label: 'הצוות שלי', icon: 'users' },
         { href: '/admin/users', label: 'עובדים והרשאות', icon: 'user' },
         ...(me.is_superadmin ? [{ href: '/dev', label: 'פיתוח ושיפורים', icon: 'code' }] : []),
-        { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/notifications', '/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] },
       ],
     });
   }
@@ -60,6 +61,9 @@ export default async function AppLayout({ children }) {
       groups={groups}
       unread={counts.unread}
       logoutAction={logoutAction}
+      settings={isAdmin ? { href: '/admin/settings', label: 'הגדרות', icon: 'settings', match: ['/admin/notifications', '/admin/theme', '/admin/events', '/admin/onboarding', '/admin/audit'] } : null}
+      clockOpen={counts.mine_open > 0}
+      clockAction={counts.mine_open > 0 ? clockOutAction : clockInAction}
     >
       {me.impersonator && (
         <form action={stopImpersonationAction} className="imp-bar">

@@ -44,12 +44,14 @@ export async function uploadPayslipAction(fd) {
   if (!u) back('/payslips', { err: 'עובד לא נמצא' });
   const f = await readUpload(fd.get('file'));
   if (f.error) back('/payslips', { err: f.error });
+  const netRaw = String(fd.get('net') || '').replace(/[^\d.]/g, '');
+  const net = netRaw && Number.isFinite(Number(netRaw)) ? Number(netRaw) : null;
   const p = await one(
-    `insert into payslips (user_id, period, name, mime, size, data, uploaded_by) values ($1,$2,$3,$4,$5,$6,$7)
+    `insert into payslips (user_id, period, name, mime, size, data, uploaded_by, net) values ($1,$2,$3,$4,$5,$6,$7,$8)
      on conflict (user_id, period) do update set name = excluded.name, mime = excluded.mime, size = excluded.size,
-       data = excluded.data, uploaded_by = excluded.uploaded_by, created_at = now()
+       data = excluded.data, uploaded_by = excluded.uploaded_by, net = excluded.net, created_at = now()
      returning id`,
-    [userId, period, f.name, f.mime, f.size, f.data, me.id]
+    [userId, period, f.name, f.mime, f.size, f.data, me.id, net]
   );
   await audit(me.id, 'upload', 'payslip', p.id, null, { user_id: userId, period });
   await notifyKey('payslip', [userId], { חודש: monthLabel(period) }, '/payslips');

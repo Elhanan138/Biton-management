@@ -43,6 +43,7 @@ const P = {
   arrowR: 'M9 18l6-6-6-6',
   arrowL: 'M15 18l-6-6 6-6',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
 };
 
 export default function Icon({ name, size = 18, className, style }) {

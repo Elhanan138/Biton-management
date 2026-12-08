@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { SOURCES, PRESETS, resolveRange, applyFilters, aggregate, metricOptions, fmtMetric } from '@/lib/bi';
 import { saveReportAction, deleteReportAction } from '@/app/actions/reports';
-import { fmtPlainDate } from '@/lib/util';
+import { fmtPlainDate, fmtHours } from '@/lib/util';
 import { SearchBox, ParamSelect } from '@/components/Filters';
 import { HBars, TimeChart, Pie } from '@/components/BiCharts';
 import SubNav from '@/components/SubNav';
@@ -26,10 +26,58 @@ export default async function ReportsPage({ searchParams }) {
   const src = SOURCES[sp.src];
   if (!src || (src.pm && !me.is_superadmin)) {
     const saved = await q(`select id, name, query, created_at from saved_reports where user_id = $1 order by created_at desc`, [me.id]);
+    // החודש עד היום מול אותה תקופה בחודש הקודם
+    const [k] = await q(`with b as (
+        select date_trunc('month', now() at time zone 'Asia/Jerusalem') as m0, now() at time zone 'Asia/Jerusalem' as n0),
+      r as (select (m0 at time zone 'Asia/Jerusalem') as a1, now() as b1,
+                   ((m0 - interval '1 month') at time zone 'Asia/Jerusalem') as a0,
+                   (least(m0 - interval '1 month' + (n0 - m0), m0) at time zone 'Asia/Jerusalem') as b0 from b)
+      select
+        (select coalesce(sum(extract(epoch from (coalesce(clock_out, now()) - clock_in))) / 3600, 0)::float from shifts, r where clock_in >= a1 and clock_in < b1) as h1,
+        (select coalesce(sum(extract(epoch from (clock_out - clock_in))) / 3600, 0)::float from shifts, r where clock_in >= a0 and clock_in < b0 and clock_out is not null) as h0,
+        (select count(distinct user_id)::int from shifts, r where clock_in >= a1 and clock_in < b1) as p1,
+        (select count(distinct user_id)::int from shifts, r where clock_in >= a0 and clock_in < b0) as p0,
+        (select count(*)::int from tasks, r where completed_at >= a1 and completed_at < b1) as d1,
+        (select count(*)::int from tasks, r where completed_at >= a0 and completed_at < b0) as d0,
+        (select count(*)::int from tasks, r where created_at >= a1 and created_at < b1) as c1,
+        (select count(*)::int from tasks, r where created_at >= a0 and created_at < b0) as c0,
+        (select count(*)::int from correction_requests, r where created_at >= a1 and created_at < b1) as q1,
+        (select count(*)::int from correction_requests, r where created_at >= a0 and created_at < b0) as q0,
+        (select count(*)::int from correction_requests where status = 'pending') as qp`);
+    const kpis = [
+      { l: 'שעות עבודה', v: k.h1, p: k.h0, f: (x) => fmtHours(x), href: '/admin/reports?src=payroll' },
+      { l: 'עובדים שדיווחו', v: k.p1, p: k.p0, f: String },
+      { l: 'משימות שהושלמו', v: k.d1, p: k.d0, f: String, href: '/admin/reports?src=tasks' },
+      { l: 'משימות חדשות', v: k.c1, p: k.c0, f: String, href: '/admin/reports?src=tasks' },
+      { l: 'בקשות תיקון', v: k.q1, p: k.q0, f: String, href: '/requests', note: k.qp ? `${k.qp} ממתינות` : null, lowerIsBetter: true },
+    ];
+    const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
+    const big = kpis.filter((x) => pct(x.v, x.p) != null).sort((a, b) => Math.abs(pct(b.v, b.p)) - Math.abs(pct(a.v, a.p)))[0];
+    const insight = big && Math.abs(pct(big.v, big.p)) >= 5
+      ? `${big.l}: ${pct(big.v, big.p) > 0 ? 'עלייה' : 'ירידה'} של ${Math.abs(pct(big.v, big.p))}% לעומת אותה תקופה בחודש שעבר (${big.f(big.v)} מול ${big.f(big.p)}).`
+      : 'הנתונים החודש דומים לאותה תקופה בחודש שעבר.';
     return (
       <>
         <div className="page-head"><div><h1>דוחות ו-BI</h1><div className="sub">בחרו מקור נתונים — סננו, קבצו, הציגו בתרשים וייצאו</div></div></div>
         {tabs}
+        <div className="kpi-row">
+          {kpis.map((x) => {
+            const d = pct(x.v, x.p);
+            const good = d == null || d === 0 ? null : (d > 0) !== !!x.lowerIsBetter;
+            const Tag = x.href ? Link : 'div';
+            return (
+              <Tag key={x.l} href={x.href} className="kpi kpi-t" style={{ color: 'inherit' }}>
+                <div className="l">{x.l} · החודש</div>
+                <div className="v">{x.f(x.v)}</div>
+                <div className="sub" style={{ fontSize: 12.5 }}>
+                  {d == null ? 'אין נתון להשוואה' : <span className={good == null ? '' : good ? 'up' : 'down'}>{d > 0 ? '▲' : d < 0 ? '▼' : '='} {Math.abs(d)}%</span>}
+                  {d != null && ' מול החודש שעבר'}{x.note && <> · <b style={{ color: 'var(--warning)' }}>{x.note}</b></>}
+                </div>
+              </Tag>
+            );
+          })}
+        </div>
+        <div className="insight"><Icon name="chart" size={18} /><span><b>תובנה: </b>{insight}</span></div>
         <div className="bi-sources">
           <Link href="/admin/reports?src=payroll" className="card bi-src"><span className="bi-src-ic"><Icon name="wallet" size={20} /></span><b>שכר ושעות נוספות</b><span className="sub">דוח חודשי לשכר, נעילת חודש, PDF ו-Excel לרו״ח</span></Link>
           {avail.map(([k, s]) => <Link key={k} href={`/admin/reports?src=${k}`} className="card bi-src"><span className="bi-src-ic"><Icon name={s.icon} size={20} /></span><b>{s.label}</b><span className="sub">{s.desc}</span></Link>)}

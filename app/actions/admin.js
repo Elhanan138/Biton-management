@@ -162,7 +162,7 @@ export async function saveSettingsAction(fd) {
   await q(`update settings set ot1_rate = $1, ot2_rate = $2, ot1_hours = $3 where id = 1`, [ot1, ot2, h1]);
   await audit(me.id, 'update', 'settings', 1, before, { ot1_rate: ot1, ot2_rate: ot2, ot1_hours: h1 });
   revalidatePath('/', 'layout');
-  back('/admin/settings', { msg: 'ההגדרות נשמרו' });
+  back('/admin/settings/payroll', { msg: 'ההגדרות נשמרו' });
 }
 
 // שיוך היררכיה: מנהל ישיר, תפקיד ומחלקה (מעמוד הצוות)

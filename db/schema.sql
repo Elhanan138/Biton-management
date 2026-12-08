@@ -287,3 +287,4 @@ create table if not exists saved_reports (
 
 create table if not exists notif_settings (key text primary key, enabled boolean not null default true, email boolean, title text, body text, updated_at timestamptz not null default now());
 create table if not exists custom_notifs (id serial primary key, trigger text not null, name text not null, enabled boolean not null default true, email boolean not null default false, title text not null, body text not null default '', recipients text[] not null default '{}', param numeric, last_run date, created_by int references users(id) on delete set null, created_at timestamptz not null default now());
+alter table payslips add column if not exists net numeric;
