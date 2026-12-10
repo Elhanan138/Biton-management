@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import { requireUser, requireAdmin } from '@/lib/auth';
 import { audit, notifyKey, back, str, intOrNull, readUpload } from '@/lib/server';
-import { getVisibleTask, subordinateIds, canUseTopic } from '@/lib/tasks';
+import { getVisibleTask, subordinateIds, canUseTopic, canManageTopic } from '@/lib/tasks';
 import { STATUS_LABEL, fromLocalInput } from '@/lib/util';
 
 const STATUSES = ['not_started', 'in_progress', 'stuck', 'done'];
@@ -213,7 +213,7 @@ export async function createTopicAction(fd) {
 
 const ownTopic = async (me, id) => {
   const t = await one(`select * from topics where id = $1`, [id]);
-  if (!t || !(me.role === 'admin' || t.owner_id === me.id)) back('/tasks', { err: 'רק בעל הרשימה יכול לנהל אותה' });
+  if (!canManageTopic(me, t)) back('/tasks', { err: 'רק בעל הרשימה יכול לנהל אותה' });
   return t;
 };
 

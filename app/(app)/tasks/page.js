@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { q } from '@/lib/db';
-import { taskScope, subordinateIds, visibleTopicsSql } from '@/lib/tasks';
+import { taskScope, subordinateIds, visibleTopicsSql, canManageTopic } from '@/lib/tasks';
 import { SearchBox, ParamSelect } from '@/components/Filters';
 import { fmtDue, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
 import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction, shareTopicAction, unshareTopicAction, renameTopicAction } from '@/app/actions/tasks';
@@ -54,7 +54,7 @@ export default async function TasksPage({ searchParams }) {
 
   const params = [me.id];
   // מנהל מערכת: ברירת מחדל רק המשימות שלו; "כל הארגון", בחירת עובד או רשימה ספציפית מציגים הכל
-  const orgWide = isAdmin && (f.all || !!f.who || (!!f.list && f.list !== 'none'));
+  const orgWide = isAdmin && (f.all || !!f.who);
   let where = taskScope(me, 't', 1, orgWide);
   if (f.who) { params.push(Number(f.who)); where += ` and t.assignee_id = $${params.length}`; }
   const [all, topics, users] = await Promise.all([
@@ -96,7 +96,7 @@ export default async function TasksPage({ searchParams }) {
   const openIn = (pred) => all.filter((t) => t.status !== 'done' && pred(t)).length;
   const topicById = Object.fromEntries(topics.map((t) => [t.id, t]));
   const current = f.list === 'none' ? { name: 'ללא רשימה' } : topicById[f.list];
-  const canManage = (tp) => tp?.id && (isAdmin || tp.owner_id === me.id);
+  const canManage = (tp) => tp?.id && canManageTopic(me, tp);
   const mine = topics.filter((t) => t.owner_id === me.id || (!t.owner_id));
   const shared = topics.filter((t) => t.owner_id && t.owner_id !== me.id);
   const statusName = Object.fromEntries(STATUS_FILTERS);
