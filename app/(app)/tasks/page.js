@@ -27,7 +27,7 @@ export default async function TasksPage({ searchParams }) {
   const sp = await searchParams;
   const me = await requireUser();
   const isAdmin = me.role === 'admin';
-  const team = isAdmin ? [] : await subordinateIds(me.id);
+  const team = await subordinateIds(me.id);
   const canPick = isAdmin || team.length > 0;
   const f = {
     list: sp.list || '',
@@ -38,6 +38,7 @@ export default async function TasksPage({ searchParams }) {
     pri: Object.keys(PRIORITY_LABEL).includes(sp.pri) ? sp.pri : '',
     late: sp.late === '1', week: sp.week === '1', high: sp.high === '1',
     task: sp.task ? String(Number(sp.task) || '') : '',
+    all: isAdmin && sp.all === '1',
   };
   const qs = (o) => {
     const p = new URLSearchParams();
@@ -52,7 +53,9 @@ export default async function TasksPage({ searchParams }) {
   const listUrl = qs({ task: '' });
 
   const params = [me.id];
-  let where = taskScope(me);
+  // מנהל מערכת: ברירת מחדל רק המשימות שלו; "כל הארגון", בחירת עובד או רשימה ספציפית מציגים הכל
+  const orgWide = isAdmin && (f.all || !!f.who || (!!f.list && f.list !== 'none'));
+  let where = taskScope(me, 't', 1, orgWide);
   if (f.who) { params.push(Number(f.who)); where += ` and t.assignee_id = $${params.length}`; }
   const [all, topics, users] = await Promise.all([
     q(
@@ -147,8 +150,14 @@ export default async function TasksPage({ searchParams }) {
       <div className="page-head">
         <div>
           <h1>{current ? current.name : 'משימות'}</h1>
-          <div className="sub">{isAdmin ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
+          <div className="sub">{orgWide ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
         </div>
+        {isAdmin && (
+          <nav className="tabs" aria-label="היקף משימות">
+            <Link href={qs({ all: false, who: '' })} className={!f.all ? 'on' : ''}>המשימות שלי</Link>
+            <Link href={qs({ all: true })} className={f.all ? 'on' : ''}>כל הארגון</Link>
+          </nav>
+        )}
       </div>
 
       <div className="tasks-layout">
@@ -234,7 +243,7 @@ export default async function TasksPage({ searchParams }) {
                 <div className="sheet-title-row"><b>סינון</b><SheetClose label="✕" className="icon-btn sheet-x" /></div>
                 <ParamSelect name="status" label="סטטוס" value={f.status} empty="active" options={STATUS_FILTERS} />
                 <ParamSelect name="pri" label="עדיפות" value={f.pri} options={[['', 'כל העדיפויות'], ...Object.entries(PRIORITY_LABEL)]} />
-                {canPick && <ParamSelect name="who" label="אחראי" value={f.who} options={[['', isAdmin ? 'כל העובדים' : 'אני והצוות שלי'], ...users.map((u) => [String(u.id), u.full_name])]} />}
+                {canPick && <ParamSelect name="who" label="אחראי" value={f.who} options={[['', isAdmin && f.all ? 'כל העובדים' : team.length ? 'אני והצוות שלי' : 'המשימות שלי'], ...users.map((u) => [String(u.id), u.full_name])]} />}
                 <div className="spread"><span className="sub" style={{ fontSize: 12.5 }}>{tasks.length} תוצאות</span>{active.length > 0 && <Link href={clearAll} className="sub" style={{ color: 'var(--primary)', fontSize: 13 }}>נקה הכל</Link>}</div>
                 <span className="sheet-done"><SheetClose label="הצגת תוצאות" /></span>
               </div>
