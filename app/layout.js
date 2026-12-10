@@ -2,6 +2,7 @@ import './globals.css';
 import { Suspense } from 'react';
 import { getSettings } from '@/lib/server';
 import Toaster from '@/components/Toaster';
+import ConfirmHost from '@/components/Confirm';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ export default async function RootLayout({ children }) {
         <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600&family=Heebo:wght@500;600&display=swap" rel="stylesheet" />
         <style dangerouslySetInnerHTML={{ __html: vars }} />
       </head>
-      <body>{children}<Suspense fallback={null}><Toaster /></Suspense></body>
+      <body>{children}<Suspense fallback={null}><Toaster /></Suspense><ConfirmHost /></body>
     </html>
   );
 }

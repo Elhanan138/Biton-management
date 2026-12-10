@@ -79,7 +79,8 @@ export async function createTaskAction(fd) {
     await notifyKey('task_assigned', [assignee], { משימה: title, שולח: me.full_name }, `/tasks/${t.id}`);
   }
   revalidatePath('/', 'layout');
-  const u = new URL(backTo(fd, '/tasks'), 'http://x'); u.searchParams.set('task', t.id); if (blank) u.searchParams.set('new', '1');
+  const u = new URL(backTo(fd, '/tasks'), 'http://x');
+  if (fd.get('stay') !== '1') { u.searchParams.set('task', t.id); if (blank) u.searchParams.set('new', '1'); }
   back(u.pathname + u.search, { msg: 'המשימה נוצרה' });
 }
 

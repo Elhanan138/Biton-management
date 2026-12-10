@@ -83,7 +83,7 @@ export default async function TaskPanel({ me, id, self, close, isNew }) {
                     <Icon name="clock" size={14} />
                     <span style={{ flex: 1, minWidth: 0 }}>{fmtDateTime(r.remind_at)}{r.user_id !== me.id && <span className="sub"> · ל{r.full_name}</span>}{r.note && <span className="sub"> · {r.note}</span>}{r.sent_at && <span className="chip" style={{ marginInlineStart: 6 }}>נשלחה</span>}{!r.sent_at && r.email && <span className="sub"> · + מייל</span>}</span>
                     <form action={deleteReminderAction} className="hover-show"><input type="hidden" name="id" value={r.id} /><H />
-                      <Submit className="icon-btn" title="מחיקת תזכורת"><Icon name="x" size={13} /></Submit></form>
+                      <Submit className="icon-btn" title="מחיקת תזכורת" confirm="למחוק את התזכורת?"><Icon name="x" size={13} /></Submit></form>
                   </div>
                 ))}
                 <b style={{ fontSize: 14, display: 'block', marginTop: reminders.length ? 10 : 0 }}>תזכורת חדשה</b>
@@ -154,7 +154,7 @@ export default async function TaskPanel({ me, id, self, close, isNew }) {
                 <button className={`circle ${i.done ? 'done' : ''}`} style={{ width: 18, height: 18 }} aria-label={i.done ? 'בטל סימון' : 'סמן כבוצע'}>{i.done && <Icon name="check" size={11} />}</button></form>
               <span style={{ flex: 1, textDecoration: i.done ? 'line-through' : 'none', color: i.done ? 'var(--muted-fg)' : undefined }}>{i.text}</span>
               <form action={checklistAction} className="hover-show"><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="op" value="remove" /><input type="hidden" name="item" value={i.id} /><H />
-                <Submit className="icon-btn" title="מחיקת פריט"><Icon name="x" size={13} /></Submit></form>
+                <Submit className="icon-btn" title="מחיקת פריט" confirm="למחוק את הפריט מהרשימה?"><Icon name="x" size={13} /></Submit></form>
             </div>
           ))}
           <form action={checklistAction} className="row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>

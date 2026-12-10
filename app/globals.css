@@ -605,9 +605,6 @@ button.chip { border: none; cursor: pointer; font: inherit; font-size: 12.5px; }
 }
 
 /* משימות */
-.quick-add { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 6px 6px 6px 6px; padding-inline-start: 14px; margin-bottom: 14px; color: var(--primary); box-shadow: var(--shadow-sm); }
-.quick-add:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-muted); }
-.quick-add input[name=title] { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 15.5px; color: var(--foreground); min-height: 40px; }
 .task-groups { padding-top: 6px; }
 .tg + .tg { margin-top: 10px; }
 .tg-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 0 4px; border-bottom: 1px solid var(--border); }
@@ -754,3 +751,23 @@ a.kpi-t:hover { border-color: var(--primary); }
 .pager-n:hover { background: var(--muted); }
 .pager-n.on { background: var(--primary); color: #fff; font-weight: 600; }
 @media (max-width: 860px) { .pager { justify-content: center; } .pager > .sub { width: 100%; text-align: center; } }
+
+/* חלון אישור */
+.cf-back { z-index: 90; animation: cfFade .12s ease-out; }
+.cf { width: min(400px, 100%); text-align: center; padding: 24px 22px 20px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); animation: cfIn .16s ease-out; }
+.cf-ic { width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; font: 600 24px/1 'Heebo', sans-serif; background: hsl(var(--p-h) var(--p-s) 94%); color: var(--primary); }
+.cf-ic.danger { background: var(--destructive-muted); color: var(--destructive); }
+.cf-msg { font-size: 17px; font-weight: 600; margin: 0 0 20px; line-height: 1.5; }
+.cf-actions { display: flex; gap: 10px; justify-content: center; }
+.cf-actions .btn { flex: 1; min-height: 46px; font-size: 15.5px; }
+.btn-danger-solid { background: var(--destructive); border-color: var(--destructive); color: #fff; }
+.btn-danger-solid:hover { filter: brightness(.93); }
+@keyframes cfIn { from { transform: scale(.96); opacity: 0; } }
+@keyframes cfFade { from { opacity: 0; } }
+@media (max-width: 640px) { .cf-back { align-items: flex-end; padding: 0; } .cf { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } }
+
+/* חלון משימה חדשה */
+.nt-back { z-index: 85; }
+.nt { width: min(520px, 100%); padding: 20px 22px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); max-height: 92vh; overflow-y: auto; animation: cfIn .16s ease-out; text-align: start; }
+.nt .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .nt-back { align-items: flex-end; padding: 0; } .nt { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } .nt .grid2 { grid-template-columns: 1fr; } }

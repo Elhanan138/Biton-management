@@ -4,7 +4,7 @@ import { q } from '@/lib/db';
 import { taskScope, subordinateIds, visibleTopicsSql, canManageTopic } from '@/lib/tasks';
 import { SearchBox, ParamSelect } from '@/components/Filters';
 import { fmtDue, isoDate, todayIso, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP, LIST_COLORS, initials } from '@/lib/util';
-import { createTaskAction, createTopicAction, deleteTopicAction, setStatusAction, shareTopicAction, unshareTopicAction, renameTopicAction } from '@/app/actions/tasks';
+import { createTopicAction, deleteTopicAction, setStatusAction, shareTopicAction, unshareTopicAction, renameTopicAction } from '@/app/actions/tasks';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 import Icon from '@/components/Icon';
@@ -13,6 +13,7 @@ import { paginate } from '@/lib/paging';
 import SheetClose from '@/components/SheetClose';
 import AutoSelect from '@/components/AutoSelect';
 import TaskPanel from '@/components/TaskPanel';
+import NewTask from '@/components/NewTask';
 import KanbanDnD from '@/components/KanbanDnD';
 
 const STATUS_FILTERS = [['active', 'פעילות'], ['all', 'הכל'], ...Object.entries(STATUS_LABEL)];
@@ -152,12 +153,15 @@ export default async function TasksPage({ searchParams }) {
           <h1>{current ? current.name : 'משימות'}</h1>
           <div className="sub">{orgWide ? 'כל המשימות בארגון' : team.length ? 'המשימות שלך ושל הצוות שלך' : 'המשימות שלך'} · {tasks.length} מוצגות</div>
         </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         {isAdmin && (
           <nav className="tabs" aria-label="היקף משימות">
             <Link href={qs({ all: false, who: '' })} className={!f.all ? 'on' : ''}>המשימות שלי</Link>
             <Link href={qs({ all: true })} className={f.all ? 'on' : ''}>כל הארגון</Link>
           </nav>
         )}
+          <NewTask back={listUrl} meId={me.id} users={users} lists={topics.map((t) => ({ id: t.id, name: t.name }))} defList={topicById[f.list] ? f.list : ''} defUser={f.who} />
+        </div>
       </div>
 
       <div className="tasks-layout">
@@ -266,14 +270,6 @@ export default async function TasksPage({ searchParams }) {
             </div>
           )}
 
-          <form action={createTaskAction} className="quick-add">
-            <input type="hidden" name="back" value={listUrl} />
-            {topicById[f.list] && <input type="hidden" name="topic_id" value={f.list} />}
-            {f.who && <input type="hidden" name="assignee_id" value={f.who} />}
-            <Icon name="plus" size={20} />
-            <input name="title" required placeholder="משימה חדשה…" aria-label="כותרת משימה חדשה" />
-            <Submit className="btn btn-primary">הוספה</Submit>
-          </form>
 
           {f.view === 'list' ? (
             tasks.length === 0 ? <div className="card empty">אין משימות להצגה</div> : (

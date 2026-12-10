@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Icon from './Icon';
+import { confirmClick } from './Confirm';
 
 function isActive(path, href, match = []) {
   return [href, ...match].some((h) => (h === '/' ? path === '/' : path === h || path.startsWith(h + '/')));
@@ -77,7 +78,7 @@ export default function Shell({ user, org, logoUrl, groups, unread, children, lo
         {tab({ href: '/tasks', label: 'משימות', icon: 'tasks' })}
         <form action={clockAction} className="bn-fab">
           <input type="hidden" name="back" value={path} />
-          <button type="submit" className={clockOpen ? 'on' : ''} onClick={(e) => { if (clockOpen && !window.confirm('לצאת מהמשמרת עכשיו?')) e.preventDefault(); }}>
+          <button type="submit" className={clockOpen ? 'on' : ''} onClick={(e) => confirmClick(e, clockOpen ? 'לצאת מהמשמרת עכשיו?' : null)}>
             <span className="fab-c"><Icon name={clockOpen ? 'logout' : 'login'} size={24} /></span>
             {clockOpen ? 'יציאה ממשמרת' : 'כניסה למשמרת'}
           </button>

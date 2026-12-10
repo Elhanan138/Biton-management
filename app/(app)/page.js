@@ -5,7 +5,8 @@ import { getSettings } from '@/lib/server';
 import { getOpenShift, monthShifts, summarize } from '@/lib/attendance';
 import { resolveLayout } from '@/lib/portal';
 import { currentMonth, todayIso, fmtLong, fmtHours, fmtTime, fmtDue, fmtPlainDate, fmtRelative, hoursBetween, isoDate, STATUS_LABEL, STATUS_CHIP, PRIORITY_LABEL, PRIORITY_CHIP } from '@/lib/util';
-import { setStatusAction, createTaskAction } from '@/app/actions/tasks';
+import { setStatusAction } from '@/app/actions/tasks';
+import NewTask from '@/components/NewTask';
 import { toggleOnboardingAction } from '@/app/actions/org';
 import { savePortalLayoutAction } from '@/app/actions/portal';
 import TaskPanel from '@/components/TaskPanel';
@@ -122,11 +123,7 @@ export default async function Portal({ searchParams }) {
           );
         })}
         {tabTasks.length > w.limit && <Link href="/tasks" className="w-link" style={{ display: 'inline-block', marginTop: 8 }}>לכל {tabTasks.length} המשימות</Link>}
-        <form action={createTaskAction} className="row" style={{ marginTop: 10, flexWrap: 'nowrap', gap: 8 }}>
-          <input type="hidden" name="back" value={self} />
-          <input className="input" name="title" required placeholder="משימה חדשה…" aria-label="משימה חדשה" style={{ flex: 1 }} />
-          <Submit className="btn">הוספה</Submit>
-        </form>
+        <div style={{ marginTop: 10 }}><NewTask back={self} meId={me.id} className="btn" /></div>
       </Shell>
     ),
     clock: (w) => (
